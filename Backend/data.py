@@ -47,25 +47,39 @@ if __name__ == '__main__':
         errors="coerce"
     )
 
-    #For one month
-    # Filter for October 2023
+    # Filter for October 2023 for A+
     october = forbrug[
         (forbrug["DATO"] >= "2023-10-01") &
         (forbrug["DATO"] < "2023-11-01") &
-        (forbrug["DONOR_BLODTYPE"] == "A+")
-        ]
+        (forbrug["DONOR_BLODTYPE"].isin(["A+", "A-", "AB+", "AB-", "B+", "B-", "0+", "0-"]))
+    ]
     october["DAY"] = october["DATO"].dt.day
     october["CONSUMPTION"] = -october["TRANSFUSIONER"]
-    ax = october.plot(
-        kind="bar",
-        x="DAY",
-        y="CONSUMPTION",
-        figsize=(12, 8),
-        color="#B22222"
+
+    # Create a column for each blood type with pivot_table()
+    daily = october.pivot_table(
+        index="DAY",
+        columns="DONOR_BLODTYPE",
+        values="CONSUMPTION",
+        aggfunc="sum"
     )
+    # Plot A+ and A- side by side
+    ax = daily[["A+", "A-", "AB+", "AB-", "B+", "B-", "0+", "0-"]].plot(
+        kind="bar",
+        figsize=(14, 7),
+        color=["#B22222", "#FF6B6B", "blue", "green", "pink", "orange", "black", "gray"],
+        width = 0.8
+    )
+    # Move x-axis to the top
     ax.xaxis.tick_top()
     ax.xaxis.set_label_position("top")
-    plt.title("October 2023, A+")
+
+    plt.title("Daily Blood Consumption - October 2023 (All bloodtypes)", pad=40)
+    plt.xlabel("Day of October")
+    plt.ylabel("Blood Units Consumed")
+    plt.xticks(rotation=0)
+    plt.legend(title="Blood Type")
+    plt.tight_layout()
     plt.show()
 
 
