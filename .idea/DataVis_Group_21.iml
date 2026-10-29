@@ -2,7 +2,7 @@
 <module type="WEB_MODULE" version="4">
   <component name="FacetManager">
     <facet type="Python" name="Python facet">
-      <configuration sdkName="Python 3.14 (DataVis_Group_21)" />
+      <configuration sdkName="~\OneDrive - Aarhus universitet\AU\7. semester\Data visualization\bloodreport\.venv" />
     </facet>
   </component>
   <component name="NewModuleRootManager">
@@ -11,6 +11,6 @@
     </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />
-    <orderEntry type="library" name="Python 3.14 (DataVis_Group_21) interpreter library" level="application" />
+    <orderEntry type="library" name="~\OneDrive - Aarhus universitet\AU\7. semester\Data visualization\bloodreport\.venv interpreter library" level="application" />
   </component>
 </module>

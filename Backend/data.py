@@ -39,6 +39,11 @@ if __name__ == '__main__':
         format="%Y%m%d"
     )
 
+    lager_status["DATO"] = pd.to_datetime(
+        lager_status["DATO"].astype(str),
+        format="%Y%m%d"
+    )
+
     print("Forbrug før:", forbrug.dtypes)
 
     #converting string of transfusions to numeric
@@ -46,6 +51,28 @@ if __name__ == '__main__':
         forbrug["TRANSFUSIONER"],
         errors="coerce"
     )
+
+    lager_status["ANTAL_FRIT_LAGER"] = pd.to_numeric(
+        lager_status["ANTAL_FRIT_LAGER"],
+        errors="coerce"
+    )
+
+    lager_status["ANTAL_KARANTAENE_LAGER"] = pd.to_numeric(
+        lager_status["ANTAL_KARANTAENE_LAGER"],
+        errors="coerce"
+    )
+
+    BLOODTYPE_COL = "BLODTYPE"
+
+    # Filter "lager" for October 2023 for =-
+    october_lager = lager_status[
+        (lager_status["DATO"] >= "2023-10-01") &
+        (lager_status["DATO"] < "2023-11-01") &
+        (lager_status[BLOODTYPE_COL] == "0-")
+        ].copy()
+
+    october_lager["DAY"] = october_lager["DATO"].dt.day
+    october_lager = october_lager.sort_values("DAY")
 
     # Filter for October 2023 for A+
     october = forbrug[
@@ -82,6 +109,52 @@ if __name__ == '__main__':
     plt.tight_layout()
     plt.show()
 
+    october_lager["TOTAL_LAGER"] = (
+        october_lager["ANTAL_FRIT_LAGER"].fillna(0) +
+        october_lager["ANTAL_KARANTAENE_LAGER"].fillna(0)
+)
+    # Plotting a line chart for O- (ANTAL_FRIT_LAGER) in October 2023
+    plt.figure(figsize=(12, 6))
+    plt.plot(
+        october_lager["DAY"],
+        october_lager["TOTAL_LAGER"],
+        marker="o",
+        linestyle="-",
+        color="#B22222", # Firebrick red, fitting for blood stock
+        linewidth=2,
+        markersize=6
+    )
+
+    plt.figure(figsize=(12, 6))
+    plt.plot(
+        october_lager["DAY"],
+        october_lager["TOTAL_LAGER"], # <-- Use the combined column here
+        marker="o",
+        linestyle="-",
+        color="#B22222",
+        linewidth=2,
+        markersize=6,
+        label="Total Stock (Frit + Karantæne)"
+    )
+
+    # Recommended Value Line
+    recommended_value = 304
+    plt.axhline(
+        y=recommended_value,
+        color="green",
+        linestyle="--",
+        linewidth=2,
+        label=f"Recommended Stock ({recommended_value})"
+    )
+
+    plt.title("O- Total Stock vs. Recommended - October 2023", pad=20)
+    plt.xlabel("Day of October")
+    plt.ylabel("Units in Stock")
+    plt.xticks(october_lager["DAY"])
+    plt.grid(True, linestyle="--", alpha=0.6)
+    plt.legend() # Shows labels for both lines
+    plt.tight_layout()
+    plt.show()
 
     #Plotting
     # print("Forbrug efter:", forbrug.dtypes)
