@@ -1,0 +1,84 @@
+/** Shapes of demo-data.json (written by Backend/demo_data.py) and app state. */
+
+export const BLOOD_TYPES = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"] as const;
+export type BloodType = (typeof BLOOD_TYPES)[number];
+
+export interface RecordedDay {
+  date: string;
+  stock: number | null;
+  stockEst: boolean;
+  usage: number | null;
+  usageEst: boolean;
+  donations: number | null;
+  donationsEst: boolean;
+}
+
+export interface ForecastPoint {
+  date: string;
+  mid: number;
+  lo: number;
+  hi: number;
+}
+
+export interface TypeData {
+  desired: number;
+  recorded: RecordedDay[];
+  forecast: ForecastPoint[];
+}
+
+export interface BookingDemo {
+  date: string;
+  booked: number;
+  expected: number;
+  lo: number;
+  hi: number;
+}
+
+export interface DemoData {
+  asOf: string;
+  notes: Record<string, string>;
+  types: Record<BloodType, TypeData>;
+  bookingsDemo: BookingDemo[];
+}
+
+export type Granularity = "day" | "week" | "month";
+export type FlowMode = "bar" | "line";
+
+/** One aggregated period for one blood type. */
+export interface TypePeriod {
+  start: Date;
+  /** stock at the end of the period (last reported day) */
+  stock: number | null;
+  usage: number;
+  donations: number;
+  /** true if any value in the period came from a hidden "<5" */
+  estimated: boolean;
+  stockEst: boolean;
+  usageEst: boolean;
+  donationsEst: boolean;
+}
+
+export interface ForecastPeriod {
+  start: Date;
+  /** date of the last forecast day inside this period */
+  through: Date;
+  mid: number;
+  lo: number;
+  hi: number;
+}
+
+export interface BookingPeriod {
+  start: Date;
+  booked: number;
+  expected: number;
+  lo: number;
+  hi: number;
+}
+
+export interface DonationTotalPeriod {
+  start: Date;
+  donations: number;
+  estimated: boolean;
+}
+
+export type TimeRange = readonly [Date, Date];

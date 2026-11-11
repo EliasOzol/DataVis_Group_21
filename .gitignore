@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 # generated demo output
 Backend/radar_overview.png
+frontend/node_modules/
+frontend/dist/
+# generated from raw data by Backend/demo_data.py
+frontend/public/demo-data.json

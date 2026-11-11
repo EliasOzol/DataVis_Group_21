@@ -1,213 +1,312 @@
-Blodbanken Aarhus: Stock Forecast Dashboard
+# Blodbanken Aarhus: Stock Forecast Dashboard
+
 Project brief, design notes and AI rulebook
-Version 0.5 Team: Elias, Trine, Laura, Signe Stack: TypeScript (frontend), Python (backend)
 
+**Version** 0.5 · **Team:** Elias, Trine, Laura, Signe · **Stack:** TypeScript (frontend), Python (backend)
 
-0. How to use this document
-   For AI sessions: copy the MASTER prompt (section 10) into the chat. It contains the context and the rules.
-   Every statement has a status:
-   [TEAM] = stated by the team. Treat as fact.
-   [IDEA] = a team idea, not decided.
-   [PROPOSAL] = a suggestion from an AI/author. Not agreed.
-   [ASSUMPTION] = believed true, not verified.
-   [OPEN] = unknown or not decided. An AI must not fill it in. It must ask.
-   Sections marked (pending review) are being confirmed rule by rule with the team.
+---
 
+## 0. How to use this document
 
-1. Context and goal
-   Client: Blodbanken (Aarhus). Contact: Sabina.
-   Goal [TEAM]: improve the quality of knowledge about how many donations they might need for the next week/month. Analogy: a weather report for red-blood-cell stock (for each blood type).
-   What the tool does [TEAM]: it takes in data and shows whoever uses it that the numbers suggest they may need more (or fewer) donations, for example because a number of booked donors may cancel. It helps them judge how many donors to phone to get in.
-   The problem it addresses [TEAM]: staff can end up stressing over something that, in retrospect, they did not need to, or, worse, the opposite: not calling enough.
-   What the tool does NOT do [TEAM]: it does not explain why things happen, and it does not tell staff their method is wrong.
-   Today [TEAM]: they use Excel, and an experienced nurse estimates the number of donations needed. How exactly the estimate is made is unknown (experience-based).
-   Users [TEAM]: for now the administration and the experienced nurse, roughly. People who phone donors do not need to be nurses; they need to know whether they need to call more or fewer donors.
-   No speed claims [TEAM]: do not write that the tool is "faster" or "saves time". The professor says such a claim needs data (a technical evaluation) to back it up. We do not have that. (Comment only; the goal is better knowledge, not speed.)
-   Device: mostly PC (client meeting).
-   Colour palette: the client has no opinion. The team decides. Color blind safe
-   Scope: red blood cells (erythrocytes) from whole blood only. Expiry of individual units is out of scope [TEAM]: the data has counts only, no ID per donation.
-   Internal tool for staff, not for individual donors.
-   Booking data: delivered [TEAM] as Booking.csv (see section 3). It has no blood type, so bookings are for all types together. The team is still finding out what the file means exactly [TEAM]. Until then it is used only as a reference point [TEAM]: the demo booking and cancellation numbers are made up (synthetic), with their sizes and patterns taken from Booking.csv. Demo numbers must be labelled as such.
-   Feedback: the team sends versions to the client during the project to see if it fits what they imagine. This is informal, not a formal evaluation.
-   Confidentiality: raw data cannot be shown (report, video). Visualizations are fine [TEAM].
-   The tool supports planning. It never gives clinical instructions. Forecasts are always labelled as forecasts.
+- For AI sessions: copy the MASTER prompt (section 10) into the chat. It contains the context and the rules.
+- Every statement has a status:
+    - `[TEAM]` = stated by the team. Treat as fact.
+    - `[IDEA]` = a team idea, not decided.
+    - `[PROPOSAL]` = a suggestion from an AI/author. Not agreed.
+    - `[ASSUMPTION]` = believed true, not verified.
+    - `[OPEN]` = unknown or not decided. An AI must not fill it in. It must ask.
+- Sections marked *(pending review)* are being confirmed rule by rule with the team.
 
+---
 
-2. Problem abstraction (Nested Model)
-   2.1 Domain
-   Blood donation planning in a Danish blood bank. People in the medical field and administration.
-   Environment: desktop PC at work.
-   2.2 Data abstraction
-   Temporal, multivariate data, one series per blood type. Eight types: A+, A-, B+, B-, AB+, AB-, O+, O-.
-   Volume: three years of data [TEAM].
-   Scales: blood type nominal; date temporal (daily); stock, usage, bookings (demo numbers for now, see 3.1), donations discrete quantitative; cancellation percentage continuous quantitative.
-   2.3 Task abstraction (work in progress, to be developed carefully)
-   Goal
-   Status
-   Meaning here
-   Present
-   core [TEAM]
-   Show whether expected stock and bookings point to needing more or fewer donations.
-   Explain
-   core [TEAM]
-   Mainly: "How uncertain are we about the donations on a specific day?" This is uncertainty, not causes.
-   Confirm
-   [TEAM]
-   The tool does not claim their method is bad. Their current method may be a slow workaround for something that can work better in the future. Note this framing in the report.
-   Explore
-   later but is very neccesary [TEAM]
-   Letting users find trends and compare weeks, months, years. Not in the first version. See open question 6: the new view-switching features in 4.1 overlap with this.
+## 1. Context and goal
 
+- **Client:** Blodbanken (Aarhus). Contact: Sabina.
+- **Goal** `[TEAM]`: improve the quality of knowledge about how many donations they might need for the next week/month. Analogy: a weather report for red-blood-cell stock (for each blood type).
+- **What the tool does** `[TEAM]`: it takes in data and shows whoever uses it that the numbers suggest they may need more (or fewer) donations, for example because a number of booked donors may cancel. It helps them judge how many donors to phone to get in.
+- **The problem it addresses** `[TEAM]`: staff can end up stressing over something that, in retrospect, they did not need to, or, worse, the opposite: not calling enough.
+- **What the tool does NOT do** `[TEAM]`: it does not explain why things happen, and it does not tell staff their method is wrong.
+- **Today** `[TEAM]`: they use Excel, and an experienced nurse estimates the number of donations needed. How exactly the estimate is made is unknown (experience-based).
+- **Users** `[TEAM]`: for now the administration and the experienced nurse, roughly. People who phone donors do not need to be nurses; they need to know whether they need to call more or fewer donors.
+- **No speed claims** `[TEAM]`: do not write that the tool is "faster" or "saves time". The professor says such a claim needs data (a technical evaluation) to back it up. We do not have that. (Comment only; the goal is better knowledge, not speed.)
+- **Device:** mostly PC (client meeting).
+- **Colour palette:** the client has no opinion. The team decides. Color blind safe.
+- **Scope:** red blood cells (erythrocytes) from whole blood only. Expiry of individual units is out of scope `[TEAM]`: the data has counts only, no ID per donation.
+- Internal tool for staff, not for individual donors.
+- **Booking data:** delivered `[TEAM]` as `Booking.csv` (see section 3). It has no blood type, so bookings are for all types together. The team is still finding out what the file means exactly `[TEAM]`. Until then it is used only as a reference point `[TEAM]`: the demo booking and cancellation numbers are made up (synthetic), with their sizes and patterns taken from `Booking.csv`. Demo numbers must be labelled as such.
+- **Feedback:** the team sends versions to the client during the project to see if it fits what they imagine. This is informal, not a formal evaluation.
+- **Confidentiality:** raw data cannot be shown (report, video). Visualizations are fine `[TEAM]`.
+- The tool supports planning. It never gives clinical instructions. Forecasts are always labelled as forecasts.
 
+---
 
-3. Data
-   Raw files live in Backend/Raw data/ and are committed to the team's git repository [TEAM]. The earlier "never committed" rule was a misunderstanding. The confidentiality rule still applies: raw data is not shown in the report or video (section 1).
+## 2. Problem abstraction (Nested Model)
 
-File
-Columns
-Meaning
-Usage per day (forbrug_pr_dag_fuldblod.csv)
-DATO, TRANSFUSIONER, DONOR_BLODTYPE
-TRANSFUSIONER = units used that day [TEAM]. No missing days [TEAM]
-Stock status (lager_status_fuldblod.csv)
-DATO, BLODTYPE, ANTAL_FRIT_LAGER, ANTAL_KARANTAENE_LAGER, ANTAL_RESERVERET_LAGER
-Free, quarantined and reserved stock. No strict rules on how we combine them, the team decides (see 5.1)
-Desired stock (ønsket_lager.csv)
-BLODTYPE, ANTAL, ØNSKET_LAGER
-ØNSKET_LAGER is a constant per blood type, taken from the file [TEAM]. Meaning of ANTAL in this file: not needed now
-Production, bought and "frigivne" components (Produktion_KøbteogFrigivneKopmponenter_fuldblod.csv)
-DATO, BLODTYPE, ANTAL
-Meaning of ANTAL: TBA by the team. Do not use until clarified
-Donation history (tappehistorik_fuldblod.csv)
-Dato, Blodtype, n_tapninger
-n_tapninger = number of donations for a specific date [TEAM]
-Bookings (Booking.csv)
-Dato - bookingtid; Bookingstatus; Donor bookinger ProSang, antal
-Number of donor bookings per day per booking status [TEAM]. All blood types together (no blood type column). See 3.1
+### 2.1 Domain
 
-3.1 Booking data (Booking.csv), first analysis
-Use for now [TEAM]: reference only. The meaning of the file is being looked into. The numbers below guide the synthetic demo bookings (typical daily level, weekday pattern, rough cancellation share). The dashboard does not show Booking.csv values directly yet.
-Format [TEAM/checked]: semicolon separated, UTF-8 with BOM, date is DD-MM-YYYY (not YYYYMMDD like the other files). Long format: one row per date and status. No duplicate date/status pairs.
-Range [checked]: 2024-01-01 to 2026-12-30, 625 days with data. Mostly Monday to Thursday; Fridays are rare and there are no weekend rows. Days without rows are days without bookings, not missing data [ASSUMPTION].
-Future dates [checked]: the file includes bookings after the extraction date. For dates far ahead, "booket" is much lower (December 2026 averages 60-90 per day against roughly 190 normally) because those days have not filled up yet. A forecast must not read a low future "booket" as low demand.
-Statuses (10). The English meanings are an AI translation [ASSUMPTION], to be confirmed by the team or Sabina:
-  booket (booked, median 194/day), ledig (free slots, 45), Ombooket (rebooked, 45), Aflyst (cancelled, 26), Sent aflyst (cancelled late, 25), Sent ombooket (rebooked late, 23), Afvist (rejected, 8), Udeblevet (no-show, 6), overbooket (overbooked, often <5), Aflyst pga. udmelding (cancelled because the donor left the register, always <5).
-Link to donations [checked]: on days that exist in both files, recorded donations (tappehistorik, summed over blood types) are about 96 % of "booket" (median; correlation 0.96). This suggests "booket" counts bookings that still stand on the day, with cancellations already removed [ASSUMPTION, OPEN: confirm with Sabina]. If true, the section 7 formula bookings x (1 - cancellation rate) would subtract cancellations twice.
-[OPEN] Which statuses count as "cancellations" for the uncertainty band (Aflyst, Sent aflyst, Udeblevet, rebookings?).
-[OPEN] Bookings are not split by blood type. How to connect them to the per-type stock view.
+- Blood donation planning in a Danish blood bank. People in the medical field and administration.
+- Environment: desktop PC at work.
 
+### 2.2 Data abstraction
 
-Format notes:
+- Temporal, multivariate data, one series per blood type. Eight types: A+, A-, B+, B-, AB+, AB-, O+, O-.
+- Volume: three years of data `[TEAM]`.
+- Scales: blood type nominal; booking status nominal; date temporal (daily); stock, usage, bookings (demo numbers for now, see 3.1), donations discrete quantitative; cancellation percentage continuous quantitative.
+- Bookings are one series for all blood types together, not one per type (see 3.1).
 
-DATO is YYYYMMDD. Convert to ISO date (YYYY-MM-DD) at load time.
-The blood type for O is the letter O, not zero.
-Column-name case differs between files (Dato vs DATO). Normalise in one loader function.
-Data handling
-Cleaning is not part of the graded project. Keep it to what is needed to read the files. (Some days are all 0's for the values.)
-How to treat odd or hidden values is decided by the team case by case. Estimating or generating values is allowed when the team decides it. It must be labelled.
-Hidden small counts ("<5") [TEAM, open to change]: they do not need to be hidden. For now each "<5" is replaced by a random whole number from 0 to 4 (seeded, so results are reproducible) and marked as estimated in the data and in the UI. The team may change this rule later.
+### 2.3 Task abstraction (work in progress, to be developed carefully)
 
+| Goal | Status | Meaning here |
+|---|---|---|
+| Present | core `[TEAM]` | Show whether expected stock and bookings point to needing more or fewer donations. |
+| Explain | core `[TEAM]` | Mainly: "How uncertain are we about the donations on a specific day?" This is uncertainty, not causes. |
+| Confirm | `[TEAM]` | The tool does not claim their method is bad. Their current method may be a slow workaround for something that can work better in the future. Note this framing in the report. |
+| Explore | later but is very neccesary `[TEAM]` | Letting users find trends and compare weeks, months, years. Not in the first version. See open question 9: the new view-switching features in 4.1 overlap with this. |
 
-4. Design concept: "the weather report for blood"
-   4.1 What the team has designed so far [TEAM]
-   Time window switchable between day / week / month, inspired by stock-market charts.
-   Line chart of blood stock.
-   Bar chart of bookings with a blurred area of uncertainty showing the effect of cancellations.
-   Bar chart of stock usage, going underneath the bookings so usage and bookings can be compared. May be done differently in the future.
-   Desired stock as a dashed line on top (the wished stock). It is something to take into consideration, not necessarily a warning: they do not always hold it.
-   Forecast marked with a blurred dashed line.
-   Blood type selection: a checkbox per blood type and a checkbox for - / +, so not all types are shown at once. Still being designed.
-   In the sketch, the baseline of the lower panel is 0, and the bars are usage and bookings.
-   4.1b Additions after seeing other teams' prototypes [TEAM]
-   Table with direct numbers: the user can highlight a part of a graph and the table shows the specific numbers for that part.
-   Several ways to see the data: switch views between bar chart and line chart, with added functionality to explore patterns and get an estimate of donations (maybe not good because users may do it differently).
-   Radar chart as overview of the blood types.
-   Clicking an individual blood type opens more detail, the "weather report" for that type.
-   Blood types that are below the recommended (desired) value are shown as such in the overview, and can be clicked too.
-   Priority [TEAM]: reaching the recommended amount is important (kind of yes), but a stable stock is more important. What "stable" means is [OPEN] (see section 11).
-   OR/AND add a medium/average line to show difference for recommended amount
+---
 
-Design risks to check in a prototype [PROPOSAL]:
+## 3. Data
 
-The eight blood types have very different stock sizes. A radar chart needs one common scale, for example % of desired stock, otherwise the shape is misleading.
-A radar chart is weak for reading exact quantities and for comparing across axes. The table and the detail view are what carry the exact numbers.
-4.2 Ideas, not decided [IDEA]
-A view that shows all blood types in one window, maybe a multiview (one small chart per blood type).
-Quarantined stock: a blurred line, or a checkbox to count it in or out of the stock line. Quarantine is not considered in the first version.
-Highlight a sudden drop (in usage, see open question 7), with a colour, highlight or warning symbol. Marked MAYBE by the team.
-A warning for expected stock below desired stock: the area below the desired-stock line and above the stock line is coloured red to show missing stock. Not defined further. It could be added later because it is important.
-4.3 Weather metaphor (agreed as a good basis)
-Weather
-Blood dashboard
-Today's temperature
-Today's stock vs desired stock
-Forecast
-Expected stock for the coming days
-Forecast uncertainty ("30 % chance of rain")
-Uncertainty area around expected bookings (cancellations)
-Weather warning
-Marking where expected stock falls below desired stock. Rule: [OPEN]
-Past forecasts vs reality
-Optional [PROPOSAL]
+Raw files live in `Backend/Raw data/` and are committed to the team's git repository `[TEAM]`. The earlier "never committed" rule was a misunderstanding. The confidentiality rule still applies: raw data is not shown in the report or video (section 1).
 
-4.4 Open design questions
-Which stock number the line shows (free, free + reserved, including quarantine) is the team's choice: [OPEN].
-Desired stock is dashed and the forecast is a blurred dashed line. Check in a prototype that the two are not confused.
+| File | Columns | Meaning |
+|---|---|---|
+| Usage per day (`forbrug_pr_dag_fuldblod.csv`) | `DATO`, `TRANSFUSIONER`, `DONOR_BLODTYPE` | `TRANSFUSIONER` = units used that day `[TEAM]`. No missing days `[TEAM]` |
+| Stock status (`lager_status_fuldblod.csv`) | `DATO`, `BLODTYPE`, `ANTAL_FRIT_LAGER`, `ANTAL_KARANTAENE_LAGER`, `ANTAL_RESERVERET_LAGER` | Free, quarantined and reserved stock. No strict rules on how we combine them, the team decides (see 4.4 and open question 2) |
+| Desired stock (`ønsket_lager.csv`) | `BLODTYPE`, `ANTAL`, `ØNSKET_LAGER` | `ØNSKET_LAGER` is a constant per blood type, taken from the file `[TEAM]`. Meaning of `ANTAL` in this file: not needed now |
+| Production, bought and "frigivne" components (`Produktion_KøbteogFrigivneKopmponenter_fuldblod.csv`) | `DATO`, `BLODTYPE`, `ANTAL` | Meaning of `ANTAL`: TBA by the team. Do not use until clarified |
+| Donation history (`tappehistorik_fuldblod.csv`) | `Dato`, `Blodtype`, `n_tapninger` | `n_tapninger` = number of donations for a specific date `[TEAM]` |
+| Bookings (`Booking.csv`) | `Dato - bookingtid`; `Bookingstatus`; `Donor bookinger ProSang, antal` | Number of donor bookings per day per booking status `[TEAM]`. All blood types together (no blood type column). See 3.1 |
 
+### 3.1 Booking data (`Booking.csv`), first analysis
 
-5. Visual rules (pending review, one by one)
-   V1. [CONFIRMED] Quantities are shown by position on a shared axis, and count axes start at 0.
-   V2. The stock, bookings and usage views share the same time axis and stay aligned.
-   V3. Expected (future) values must look different from recorded (past) values, and a forecast is never shown as a solid, exact line.
-   V4. Uncertainty from cancellations is always visible when future bookings are shown. Never show expected bookings as one exact number.
-   V5. A dashed line means desired stock. Blur marks uncertainty or forecast. Do not reuse these for other things.
-   V6. Never rely on colour alone (add pattern, label or icon). Do not use red vs green as the only distinction.
-   V7. Colour palette is chosen by the team. Until then use neutral placeholders kept in one theme file.
-   V8. Do not add visual elements that the tasks in 2.3 do not need.
-   V9. UI language is [OPEN] (Danish is likely for testing with users).
+- **Use for now** `[TEAM]`: reference only. The meaning of the file is being looked into. The numbers below guide the synthetic demo bookings (typical daily level, weekday pattern, rough cancellation share). The dashboard does not show `Booking.csv` values directly yet.
+- **Format** `[TEAM/checked]`: semicolon separated, UTF-8 with BOM, date is DD-MM-YYYY (not YYYYMMDD like the other files). Long format: one row per date and status. No duplicate date/status pairs.
+- **Range** `[checked]`: 2024-01-01 to 2026-12-30, 625 days with data. Mostly Monday to Thursday; Fridays are rare and there are no weekend rows. Days without rows are days without bookings, not missing data `[ASSUMPTION]`.
+- **Future dates** `[checked]`: the file includes bookings after the extraction date. For dates far ahead, "booket" is much lower (December 2026 averages 60-90 per day against roughly 190 normally) because those days have not filled up yet. A forecast must not read a low future "booket" as low demand.
+- **Statuses (10).** The English meanings are an AI translation `[ASSUMPTION]`, to be confirmed by the team or Sabina:
 
+  | Status | Meaning | Median/day |
+    |---|---|---|
+  | booket | booked | 194 |
+  | ledig | free slots | 45 |
+  | Ombooket | rebooked | 45 |
+  | Aflyst | cancelled | 26 |
+  | Sent aflyst | cancelled late | 25 |
+  | Sent ombooket | rebooked late | 23 |
+  | Afvist | rejected | 8 |
+  | Udeblevet | no-show | 6 |
+  | overbooket | overbooked | often <5 |
+  | Aflyst pga. udmelding | cancelled because the donor left the register | always <5 |
 
-6. Interaction (work in progress)
-   Agreed [TEAM]: switch time window (day / week / month); select blood types by checkboxes; highlight part of a graph to get exact numbers in a table; switch between bar and line views; click a blood type in the radar overview for its detail view.
-   General principles to respect [PROPOSAL]: act on the chart where possible; immediate feedback; a way back to the default view; highlighting a day in one panel highlights it in the others.
-   Anything else is not agreed.
+- **Link to donations** `[checked]`: on days that exist in both files, recorded donations (tappehistorik, summed over blood types) are about 96 % of "booket" (median; correlation 0.96). This suggests "booket" counts bookings that still stand on the day, with cancellations already removed `[ASSUMPTION, OPEN: confirm with Sabina]`. If true, the section 7 formula bookings × (1 − cancellation rate) would subtract cancellations twice.
+- `[OPEN]` Which statuses count as "cancellations" for the uncertainty band (Aflyst, Sent aflyst, Udeblevet, rebookings?).
+- `[OPEN]` Bookings are not split by blood type. How to connect them to the per-type stock view.
 
+### Format notes
 
-7. Forecast and uncertainty (draft)
-   Expected donations from bookings: bookings x (1 - cancellation rate) [TEAM idea, to be verified]. Note from 3.1: "booket" may already exclude cancellations (donations are about 96 % of booket), so this formula may need to change.
-   Uncertainty for a specific day: how much real donations may differ from the expectation, based on the history of cancellations [PROPOSAL].
-   Models should be explainable. Start with simple baselines (same weekday last week, 7-day average). Use a more complex method only if it clearly does better on past data [PROPOSAL].
-   Booking.csv is available but its meaning is not confirmed (section 3.1). For the demo, use synthetic bookings and cancellations whose sizes are taken from Booking.csv, labelled as demo data.
+- **Dates:** `DATO`/`Dato` is YYYYMMDD in the five comma-separated files. `Booking.csv` is different: semicolon separated, date DD-MM-YYYY. Convert all to ISO date (YYYY-MM-DD) at load time.
+- **Blood type O** `[checked]`: all raw files write it with the digit zero (`0+`, `0-`). The loader converts it to the letter O, which is what the app and this document use.
+- Column-name case differs between files (`Dato` vs `DATO`), and `ønsket_lager.csv` has spaces after the commas in its header. Normalise in one loader function.
+- **Date ranges** `[checked]`: usage, donations and production run 2023-10-01/02 to 2026-09-30. Stock runs to 2026-10-01, but that last day is all zeros. Bookings run 2024-01-01 to 2026-12-30 (see 3.1).
+- **Hidden "<5" values** `[checked]` appear in all files with counts, including the stock columns (see Data handling below).
 
+### Data handling
 
-8. Architecture
-   Agreed [TEAM]
-   Frontend: TypeScript. Backend: Python.
-   Proposals (AGREED)
-   Backend: FastAPI + pydantic, pandas, pytest.
-   Frontend: React + Vite + D3 (SVG), Vitest. Vega-Lite as a quicker fallback for prototypes.
-   Generate TypeScript types from the FastAPI OpenAPI schema so the two sides match.
-   Data stays local. No external database.
+- Cleaning is not part of the graded project. Keep it to what is needed to read the files. (Some days are all 0's for the values.)
+- How to treat odd or hidden values is decided by the team case by case. Estimating or generating values is allowed when the team decides it. It must be labelled.
+- **Hidden small counts ("<5")** `[TEAM, open to change]`: they do not need to be hidden. For now each "<5" is replaced by a random whole number from 0 to 4 (seeded, so results are reproducible) and marked as estimated in the data and in the UI. The team may change this rule later.
 
+---
+
+## 4. Design concept: "the weather report for blood"
+
+### 4.1 What the team has designed so far `[TEAM]`
+
+- Time window switchable between day / week / month, inspired by stock-market charts.
+- Line chart of blood stock.
+- Bar chart of bookings with a blurred area of uncertainty showing the effect of cancellations.
+- Bar chart of stock usage, going underneath the bookings so usage and bookings can be compared. May be done differently in the future.
+- Desired stock as a dashed line on top (the wished stock). It is something to take into consideration, not necessarily a warning: they do not always hold it.
+- Forecast marked with a blurred dashed line.
+- Blood type selection: a checkbox per blood type and a checkbox for - / +, so not all types are shown at once. Still being designed.
+- In the sketch, the baseline of the lower panel is 0, and the bars are usage and bookings.
+
+### 4.1b Additions after seeing other teams' prototypes `[TEAM]`
+
+- Table with direct numbers: the user can highlight a part of a graph and the table shows the specific numbers for that part.
+- Several ways to see the data: switch views between bar chart and line chart, with added functionality to explore patterns and get an estimate of donations (maybe not good because users may do it differently).
+- Radar chart as overview of the blood types.
+- Clicking an individual blood type opens more detail, the "weather report" for that type.
+- Blood types that are below the recommended (desired) value are shown as such in the overview, and can be clicked too.
+- **Priority** `[TEAM]`: reaching the recommended amount is important (kind of yes), but a stable stock is more important. What "stable" means is `[OPEN]` (see section 11).
+- OR/AND add a medium/average line to show difference for recommended amount.
+
+**Design risks to check in a prototype** `[PROPOSAL]`:
+
+- The eight blood types have very different stock sizes. A radar chart needs one common scale, for example % of desired stock, otherwise the shape is misleading.
+- A radar chart is weak for reading exact quantities and for comparing across axes. The table and the detail view are what carry the exact numbers.
+
+### 4.2 Ideas, not decided `[IDEA]`
+
+- A view that shows all blood types in one window, maybe a multiview (one small chart per blood type).
+- Quarantined stock: a blurred line, or a checkbox to count it in or out of the stock line. Quarantine is not considered in the first version.
+- Highlight a sudden drop (in usage, see open question 10), with a colour, highlight or warning symbol. Marked MAYBE by the team.
+- A warning for expected stock below desired stock: the area below the desired-stock line and above the stock line is coloured red to show missing stock. Not defined further. It could be added later because it is important.
+
+### 4.3 Weather metaphor (agreed as a good basis)
+
+| Weather | Blood dashboard |
+|---|---|
+| Today's temperature | Today's stock vs desired stock |
+| Forecast | Expected stock for the coming days |
+| Forecast uncertainty ("30 % chance of rain") | Uncertainty area around expected bookings (cancellations) |
+| Weather warning | Marking where expected stock falls below desired stock. Rule: `[OPEN]` |
+| Past forecasts vs reality | Optional `[PROPOSAL]` |
+
+### 4.4 Open design questions
+
+- Which stock number the line shows (free, free + reserved, including quarantine) is the team's choice: `[OPEN]`.
+- Desired stock is dashed and the forecast is a blurred dashed line. Check in a prototype that the two are not confused.
+
+---
+
+## 5. Visual rules (pending review, one by one)
+
+- **V1.** `[CONFIRMED]` Quantities are shown by position on a shared axis, and count axes start at 0.
+- **V2.** The stock, bookings and usage views share the same time axis and stay aligned.
+- **V3.** Expected (future) values must look different from recorded (past) values, and a forecast is never shown as a solid, exact line.
+- **V4.** Uncertainty from cancellations is always visible when future bookings are shown. Never show expected bookings as one exact number.
+- **V5.** A dashed line means desired stock. Blur marks uncertainty or forecast. Do not reuse these for other things.
+- **V6.** Never rely on colour alone (add pattern, label or icon). Do not use red vs green as the only distinction.
+- **V7.** Colour palette is chosen by the team. Until then use neutral placeholders kept in one theme file.
+- **V8.** Do not add visual elements that the tasks in 2.3 do not need.
+- **V9.** UI language is `[OPEN]` (Danish is likely for testing with users).
+
+---
+
+## 6. Interaction (work in progress)
+
+- **Agreed** `[TEAM]`: switch time window (day / week / month); select blood types by checkboxes; highlight part of a graph to get exact numbers in a table; switch between bar and line views; click a blood type in the radar overview for its detail view.
+- **General principles to respect** `[PROPOSAL]`: act on the chart where possible; immediate feedback; a way back to the default view; highlighting a day in one panel highlights it in the others.
+- Anything else is not agreed.
+
+---
+
+## 7. Forecast and uncertainty (draft)
+
+- Expected donations from bookings: bookings × (1 − cancellation rate) `[TEAM idea, to be verified]`. Note from 3.1: "booket" may already exclude cancellations (donations are about 96 % of booket), so this formula may need to change.
+- Uncertainty for a specific day: how much real donations may differ from the expectation, based on the history of cancellations `[PROPOSAL]`.
+- Models should be explainable. Start with simple baselines (same weekday last week, 7-day average). Use a more complex method only if it clearly does better on past data `[PROPOSAL]`.
+- `Booking.csv` is available but its meaning is not confirmed (section 3.1). For the demo, use synthetic bookings and cancellations whose sizes are taken from `Booking.csv`, labelled as demo data.
+
+---
+
+## 8. Architecture
+
+**Agreed** `[TEAM]`
+
+- Frontend: TypeScript. Backend: Python.
+
+**Proposals (AGREED)**
+
+- Backend: FastAPI + pydantic, pandas, pytest.
+- Frontend: React + Vite + D3 (SVG), Vitest. Vega-Lite as a quicker fallback for prototypes.
+- Generate TypeScript types from the FastAPI OpenAPI schema so the two sides match.
+- Data stays local. No external database.
+
+**Data flow**
+
+```
 Backend/Raw data (CSV, committed, not shown in report/video)
--> backend: load, tidy, forecast
--> FastAPI JSON API
--> frontend (TypeScript): charts and interaction
+  -> backend: load, tidy, forecast
+  -> FastAPI JSON API
+  -> frontend (TypeScript): charts and interaction
+```
 
+**Folder layout**
+
+```
 /backend   app/ (main, api, schemas, loaders, forecast), tests/
 /frontend  src/ (api, components, state, theme), tests/
 /data      synthetic/   (raw CSVs currently live in Backend/Raw data/, committed)
 /docs      DECISIONS.md, AI_USE_LOG.md
 /tools     make_synthetic.py (demo bookings and fake data, using Booking.csv as reference)
+```
 
+---
 
-9. Planning
-   To be planned together by the team.
+## 9. Planning
 
+Everything in this section is a `[PROPOSAL]` drafted with an AI on 2026-11-11, to be edited and agreed by Elias. Owners are left empty on purpose: the team assigns them.
 
-10. Rules for AI assistants and the MASTER prompt
-    Copy everything inside the block into the start of an AI session.
+### 9.1 Iteration 1: peer and professor review
 
+- **Deadline** `[TEAM]`: about one week, so around 2026-11-18. Exact date and format of the review: `[OPEN]`.
+- **Why more than the first idea** `[TEAM]`: the initial plan was found too simple, so iteration 1 adds complexity. Inspiration `[TEAM]`: multiview with linked highlighting across windows (one interaction shows up in several views).
+- **Goal of iteration 1** `[PROPOSAL]`: a clickable prototype that shows the full "weather report" idea end to end on real recorded data, with demo forecast and demo bookings clearly labelled, so reviewers can judge the *design*, not the model.
+
+### 9.2 What exists now (layout test, 2026-11-11)
+
+Run: `python Backend/demo_data.py` then `npm run dev` in `frontend/` (see `frontend/README.md`).
+
+- Radar overview (% of desired, ▼ for below desired). It follows the period you hover in any chart. Click a type to show or hide its row.
+- One row per selected blood type: stock line + desired dashed line + blurred demo forecast; usage vs donations below (bars or lines).
+- Donations panel for all types: recorded donations, then demo bookings with a blurred cancellation range.
+- Linked interaction: hover a period → highlighted in every panel, the radar and the table. Drag → range selection → table shows exact numbers.
+- Controls: day / week / month, bars / lines, blood-type checkboxes, Rh+ / Rh− / All, reset.
+- Data: `Backend/demo_data.py` writes `frontend/public/demo-data.json` (static file). FastAPI is not set up yet.
+
+### 9.3 Scope for iteration 1 `[PROPOSAL]`
+
+| Priority | Item | Status |
+|---|---|---|
+| Must | Radar overview with click-through to detail | in layout test |
+| Must | Stock line, desired dashed, forecast blurred (V3, V5) | in layout test (demo baseline) |
+| Must | Bookings with visible cancellation uncertainty (V4) | in layout test (demo data) |
+| Must | Linked highlighting across all views + numbers table | in layout test |
+| Must | Clear "DEMO" labelling of forecast and bookings | in layout test |
+| Must | Team decision: which stock number (free / +reserved), and meaning of day/week/month | `[OPEN]` |
+| Should | Team palette (replace placeholders, colour-blind safe) | placeholder |
+| Should | UI language decided (Danish or English) | `[OPEN]` |
+| Should | Brushing a range also zooms the time axis (focus + context) | not started |
+| Should | FastAPI backend instead of the static JSON file | not started |
+| Could | Compare periods (this week vs same week last year) for "Explore" | not started |
+| Could | Warning area where forecast stock is below desired (4.2 idea) | not started |
+| Could | Sudden-drop highlight (4.2, MAYBE) | not started |
+| Not now | Real forecast model, quarantine stock, per-type bookings | later |
+
+### 9.4 Suggested week `[PROPOSAL]`
+
+| Day | Focus |
+|---|---|
+| Wed 11 Nov | Team walks through the layout test. Decide the `[OPEN]` items in 9.3 (stock number, day/week/month meaning). Assign owners. |
+| Thu 12 – Fri 13 | Build: polish the views each owner has. Palette and language. |
+| Mon 16 | Feature freeze. Everyone tests the linked interactions. Check against the visual rules V1–V9. |
+| Tue 17 | Prepare the review: a short demo script (2–3 tasks for reviewers) and the questions in 9.5. |
+| ~Wed 18 | Review. Write down the feedback in `docs/DECISIONS.md`. |
+
+### 9.5 Questions to ask reviewers `[PROPOSAL]`
+
+1. From the overview, can you tell which blood types need attention, without reading numbers?
+2. Can you tell the forecast apart from recorded data, and the desired line apart from the forecast? (4.4 risk)
+3. Is the uncertainty of the bookings clear? Would you trust a single number more or less?
+4. Does linked highlighting help you, or is it too much at once?
+5. Is the radar useful as an overview, or would small multiples or a sorted bar chart work better? (4.1b design risk)
+
+### 9.6 Risks `[PROPOSAL]`
+
+- Reviewers may read the demo forecast and demo bookings as real. Keep the DEMO labels visible in every screenshot.
+- The radar shape changes with the axis order. Agree on a fixed order (now O, A, B, AB; + then −).
+- Raw numbers must not appear in the report or video (section 1). Screenshots of the prototype show real stock numbers: check before using them.
+
+---
+
+## 10. Rules for AI assistants and the MASTER prompt
+
+Copy everything inside the block into the start of an AI session.
+
+```text
 You are helping a student team build an internal dashboard for Blodbanken
 (a Danish blood bank). It works like a "weather report" for red-blood-cell
 stock: it shows staff whether expected stock and bookings (with cancellation
@@ -219,7 +318,9 @@ CONTEXT
 - It does NOT explain why things happen and does NOT judge the staff's
   current method (Excel + an experienced nurse's estimate).
 - Never claim the tool is faster or saves time. That needs evaluation data.
-- Data (3 years), columns exactly as below. Blood type O is the letter O.
+- Data (3 years), columns exactly as below. Blood type O is the letter O
+  in the app; the raw files write it as zero ("0+", "0-"), so convert it
+  at load time.
   usage:   DATO, TRANSFUSIONER (units used that day), DONOR_BLODTYPE
   stock:   DATO, BLODTYPE, ANTAL_FRIT_LAGER, ANTAL_KARANTAENE_LAGER,
   ANTAL_RESERVERET_LAGER
@@ -269,17 +370,19 @@ RULES
 13. Output order: assumptions, code, tests, list of anything unverified.
 14. The tool supports planning. No UI text that reads as a clinical
     instruction.
+```
 
+---
 
-11. Open questions
-    Meaning of ANTAL in the production file (TBA).
-    Which stock number the line shows, and how quarantine is handled (team decision).
-    Bookings: does "booket" already exclude cancellations? What do the statuses mean exactly, and which ones count as cancellations? (SABINA QUESTION)
-    Bookings have no blood type. How do they connect to the per-type views?
-    Is 0-4 the right range for "<5", or should it be 1-4 (the files also contain explicit 0s)?
-    How a "warning" is defined, if added.
-    UI language and palette (team decision).
-    SABINA QUESTION: is it okay to be only in english or danish necessary?
-    Is "Explore" (trends, comparing weeks/months/years) in the first version, now that view switching is in the design?
-    What does "stable stock" mean (for example small day-to-day change, no sudden drops, staying within a range)? And is the sudden-drop highlight about usage or about stock?
+## 11. Open questions
 
+1. Meaning of `ANTAL` in the production file (TBA).
+2. Which stock number the line shows, and how quarantine is handled (team decision).
+3. Bookings: does "booket" already exclude cancellations? What do the statuses mean exactly, and which ones count as cancellations? (SABINA QUESTION)
+4. Bookings have no blood type. How do they connect to the per-type views?
+5. Is 0-4 the right range for "<5", or should it be 1-4 (the files also contain explicit 0s)?
+6. How a "warning" is defined, if added.
+7. UI language and palette (team decision).
+8. SABINA QUESTION: is it okay to be only in english or danish necessary?
+9. Is "Explore" (trends, comparing weeks/months/years) in the first version, now that view switching is in the design?
+10. What does "stable stock" mean (for example small day-to-day change, no sudden drops, staying within a range)? And is the sudden-drop highlight about usage or about stock?

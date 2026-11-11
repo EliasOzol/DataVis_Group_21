@@ -1,0 +1,153 @@
+import { utcFormat } from "d3";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  aggregateBookings, aggregateForecast, aggregateType, parseDate, periodEnd, periodStart,
+  radarValues, totalDonations, windowFor,
+} from "./data";
+import { BookingsPanel } from "./components/BookingsPanel";
+import { DataTable } from "./components/DataTable";
+import { RadarOverview } from "./components/RadarOverview";
+import { TypeRow } from "./components/TypeRow";
+import type { BloodType, DemoData, FlowMode, Granularity, TimeRange } from "./types";
+import { BLOOD_TYPES } from "./types";
+
+function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
+  const ref = useRef<T>(null);
+  const [w, setW] = useState(800);
+  useEffect(() => {
+    if (!ref.current) return;
+    const ro = new ResizeObserver(([e]) => e && setW(Math.floor(e.contentRect.width)));
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+const PERIOD_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
+
+export function App({ data }: { data: DemoData }) {
+  const asOf = useMemo(() => parseDate(data.asOf), [data]);
+  const [granularity, setGranularity] = useState<Granularity>("day");
+  const [flowMode, setFlowMode] = useState<FlowMode>("bar");
+  const [hovered, setHovered] = useState<Date | null>(null);
+  const [brush, setBrush] = useState<TimeRange | null>(null);
+
+  const agg = useMemo(() => {
+    const out = {} as Record<BloodType, ReturnType<typeof build>>;
+    function build(bt: BloodType) {
+      const td = data.types[bt];
+      return { desired: td.desired, recorded: aggregateType(td, granularity), forecast: aggregateForecast(td, granularity) };
+    }
+    for (const bt of BLOOD_TYPES) out[bt] = build(bt);
+    return out;
+  }, [data, granularity]);
+  const bookings = useMemo(() => aggregateBookings(data.bookingsDemo, granularity), [data, granularity]);
+  const donations = useMemo(() => totalDonations(data, granularity), [data, granularity]);
+
+  // Default selection: types below desired on the as-of day (SPEC 4.1b: marked in overview).
+  const defaultSel = useMemo(() => {
+    const at = periodStart(asOf, "day");
+    const dayAgg = {} as Parameters<typeof radarValues>[0];
+    for (const bt of BLOOD_TYPES) dayAgg[bt] = { recorded: aggregateType(data.types[bt], "day"), forecast: [] };
+    const vals = radarValues(dayAgg, data, at);
+    return new Set(vals.filter((v) => v.pct !== null && v.pct < 100).map((v) => v.bloodType));
+  }, [data, asOf]);
+  const [selected, setSelected] = useState<ReadonlySet<BloodType>>(defaultSel);
+
+  const window = windowFor(granularity, asOf);
+  const [mainRef, mainW] = useWidth<HTMLDivElement>();
+  const chartW = Math.max(320, mainW - 26);
+
+  const radarAt = hovered ?? periodStart(asOf, granularity);
+  const radar = radarValues(agg, data, radarAt);
+  const toggle = (bt: BloodType) =>
+    setSelected((s) => { const n = new Set(s); if (n.has(bt)) n.delete(bt); else n.add(bt); return n; });
+  const setRh = (sign: "+" | "-" | "all") =>
+    setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
+  const reset = () => { setSelected(defaultSel); setBrush(null); setGranularity("day"); setFlowMode("bar"); };
+
+  const shownTypes = BLOOD_TYPES.filter((bt) => selected.has(bt));
+  const fmt = PERIOD_FMT[granularity];
+  const tableRange: TimeRange = brush ?? (hovered
+    ? [hovered, periodEnd(hovered, granularity)]
+    : [periodStart(asOf, granularity), periodEnd(periodStart(asOf, granularity), granularity)]);
+  const rangeLabel = brush
+    ? `${fmt(brush[0])} → ${fmt(new Date(brush[1].getTime() - 1))}`
+    : hovered ? fmt(hovered) : `${fmt(periodStart(asOf, granularity))} (latest)`;
+  const shared = { width: chartW, window, granularity, asOf, hovered, brush, onHover: setHovered, onBrush: setBrush };
+
+  return (
+    <div className="app">
+      {/* shared SVG filters: blur = uncertainty / forecast (V5) */}
+      <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
+        <defs>
+          <filter id="blur-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5" /></filter>
+          <filter id="blur-line" x="-5%" y="-20%" width="110%" height="140%"><feGaussianBlur stdDeviation="1.1" /></filter>
+        </defs>
+      </svg>
+
+      <header className="bar">
+        <h1>Blood stock report</h1>
+        <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
+        <span className="badge" title={Object.values(data.notes).join("\n")}>Layout test · forecast &amp; bookings are DEMO</span>
+        <div className="group">
+          <span className="label">Period</span>
+          <div className="seg">
+            {(["day", "week", "month"] as const).map((g) => (
+              <button key={g} aria-pressed={granularity === g} onClick={() => { setGranularity(g); setBrush(null); setHovered(null); }}>
+                {g[0]!.toUpperCase() + g.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="group">
+          <span className="label">Usage view</span>
+          <div className="seg">
+            {(["bar", "line"] as const).map((m) => (
+              <button key={m} aria-pressed={flowMode === m} onClick={() => setFlowMode(m)}>{m === "bar" ? "Bars" : "Lines"}</button>
+            ))}
+          </div>
+        </div>
+        <div className="group">
+          <span className="label">Blood types</span>
+          {BLOOD_TYPES.map((bt) => (
+            <label key={bt} className="chk">
+              <input type="checkbox" checked={selected.has(bt)} onChange={() => toggle(bt)} />{bt}
+            </label>
+          ))}
+          <button className="linkbtn" onClick={() => setRh("+")}>Rh+</button>
+          <button className="linkbtn" onClick={() => setRh("-")}>Rh−</button>
+          <button className="linkbtn" onClick={() => setRh("all")}>All</button>
+        </div>
+        <button className="linkbtn" onClick={reset}>Reset view</button>
+      </header>
+
+      <div className="layout">
+        <aside className="side">
+          <RadarOverview values={radar} selected={selected} onToggle={toggle} periodLabel={fmt(radarAt)} />
+          <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
+            agg={agg} bookings={bookings} hovered={hovered} />
+        </aside>
+
+        <main className="main" ref={mainRef}>
+          <div className="legend card" style={{ padding: "8px 12px" }}>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock (free, recorded)</span>
+            <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast + range (demo baseline)</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired stock</span>
+            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used (transfusions)</span>
+            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated</span>
+            <span className="key">vertical line = last recorded day</span>
+          </div>
+
+          <BookingsPanel donations={donations} bookings={bookings} {...shared} />
+
+          {shownTypes.length === 0 && <div className="card">No blood types selected. Use the checkboxes or click a type in the overview.</div>}
+          {shownTypes.map((bt) => (
+            <TypeRow key={bt} bloodType={bt} desired={agg[bt].desired} recorded={agg[bt].recorded}
+              forecast={agg[bt].forecast} flowMode={flowMode} {...shared} />
+          ))}
+        </main>
+      </div>
+    </div>
+  );
+}
