@@ -66,8 +66,8 @@ if __name__ == '__main__':
 
     # Filter "lager" for October 2023 for =-
     october_lager = lager_status[
-        (lager_status["DATO"] >= "2023-10-01") &
-        (lager_status["DATO"] < "2023-11-01") &
+        (lager_status["DATO"] >= "2025-10-01") &
+        (lager_status["DATO"] < "2025-11-01") &
         (lager_status[BLOODTYPE_COL] == "0-")
         ].copy()
 
@@ -147,7 +147,7 @@ if __name__ == '__main__':
         label=f"Recommended Stock ({recommended_value})"
     )
 
-    plt.title("O- Total Stock vs. Recommended - October 2023", pad=20)
+    plt.title("O- Total Stock vs. Recommended - October 2025", pad=20)
     plt.xlabel("Day of October")
     plt.ylabel("Units in Stock")
     plt.xticks(october_lager["DAY"])
