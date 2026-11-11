@@ -1,7 +1,7 @@
 /** Exact numbers for the selected range (drag on a chart) or hovered period. */
 import { utcFormat } from "d3";
 import { inRange } from "../data";
-import type { BloodType, BookingPeriod, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
+import type { BloodType, BookingHistoryPeriod, BookingPeriod, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
 
 interface Props {
   range: TimeRange;
@@ -10,6 +10,7 @@ interface Props {
   types: BloodType[];
   agg: Record<BloodType, { recorded: TypePeriod[]; forecast: ForecastPeriod[]; desired: number }>;
   bookings: BookingPeriod[];
+  history: BookingHistoryPeriod[];
   hovered: Date | null;
 }
 
@@ -32,7 +33,16 @@ export function DataTable(p: Props) {
     }));
     return [...rec, ...fc];
   }).sort((a, b) => a.start.getTime() - b.start.getTime() || a.bt.localeCompare(b.bt));
-  const bk = p.bookings.filter((b) => inRange(b.start, p.range));
+  const bk = [
+    ...p.history.filter((b) => inRange(b.start, p.range)).map((b) => ({
+      key: `h-${b.start.getTime()}`, start: b.start, demo: false, booked: String(b.booked),
+      cancelled: `${b.cancelled}${b.estimated ? " ~" : ""}`,
+    })),
+    ...p.bookings.filter((b) => inRange(b.start, p.range)).map((b) => ({
+      key: `d-${b.start.getTime()}`, start: b.start, demo: true, booked: String(b.booked),
+      cancelled: `${Math.round(b.booked - b.hi)}–${Math.round(b.booked - b.lo)}`,
+    })),
+  ];
 
   return (
     <div className="card">
@@ -56,12 +66,12 @@ export function DataTable(p: Props) {
         </table>
         {bk.length > 0 && (
           <table className="nums" style={{ marginTop: 8 }}>
-            <thead><tr><th>Period</th><th>All types</th><th>Booked</th><th colSpan={3}>Expected donations (range) · DEMO</th></tr></thead>
+            <thead><tr><th>Period</th><th>Bookings</th><th>Booked</th><th colSpan={3}>Cancelled</th></tr></thead>
             <tbody>
               {bk.map((b) => (
-                <tr key={b.start.getTime()} className="fc">
-                  <td>{f(b.start)}</td><td>demo</td><td>{b.booked}</td>
-                  <td colSpan={3}>{Math.round(b.expected)} ({Math.round(b.lo)}–{Math.round(b.hi)})</td>
+                <tr key={b.key} className={b.demo ? "fc" : undefined}>
+                  <td>{f(b.start)}</td><td>{b.demo ? "demo" : "all types"}</td><td>{b.booked}</td>
+                  <td colSpan={3}>{b.cancelled}</td>
                 </tr>
               ))}
             </tbody>

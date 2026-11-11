@@ -113,6 +113,38 @@ def booking_reference(path: Path = BOOKING_PATH) -> tuple[dict[int, float], tupl
     return {int(k): float(v) for k, v in level.items()}, (q[0], q[1], q[2])
 
 
+def bookings_history(as_of: pd.Timestamp, rng: np.random.Generator,
+                     path: Path = BOOKING_PATH) -> list[dict[str, object]]:
+    """Real Booking.csv history up to `as_of`, all blood types together [TEAM].
+
+    cancelled = sum of DEMO_CANCEL_STATUSES. Which statuses count as cancellations
+    is still OPEN (SPEC 3.1); the per-status numbers are kept so this can change.
+    "<5" -> seeded random 0-4, flagged (SPEC 3).
+    """
+    df = pd.read_csv(path, sep=";", encoding="utf-8-sig", dtype=str)
+    df.columns = ["date", "status", "n"]
+    df["date"] = pd.to_datetime(df["date"], format="%d-%m-%Y")
+    df = df[df["date"] <= as_of].sort_values(["date", "status"])
+    parsed = [parse_count(v, rng) for v in df["n"]]
+    df["value"] = [p[0] or 0 for p in parsed]
+    df["est"] = [p[1] for p in parsed]
+    rows: list[dict[str, object]] = []
+    for day, g in df.groupby("date"):
+        by = dict(zip(g["status"], zip(g["value"], g["est"])))
+        def get(status: str) -> tuple[int, bool]:
+            return by.get(status, (0, False))
+        booked, booked_est = get("booket")
+        parts = {s: get(s) for s in DEMO_CANCEL_STATUSES}
+        rows.append({
+            "date": pd.Timestamp(day).strftime("%Y-%m-%d"),
+            "booked": int(booked), "bookedEst": bool(booked_est),
+            "cancelled": int(sum(v for v, _ in parts.values())),
+            "cancelledEst": any(e for _, e in parts.values()),
+            "byStatus": {s: int(v) for s, (v, _) in parts.items()},
+        })
+    return rows
+
+
 def demo_bookings(as_of: pd.Timestamp, rng: np.random.Generator,
                   horizon: int = HORIZON_DAYS) -> list[dict[str, object]]:
     """Synthetic bookings for the next days, all blood types together (DEMO DATA)."""
@@ -170,9 +202,11 @@ def build(seed: int = RANDOM_SEED) -> dict[str, object]:
         "notes": {
             "recorded": "Raw files. '<5' replaced by seeded random 0-4 and flagged (SPEC 3).",
             "forecast": "DEMO baseline: last stock + mean weekday change, last 8 weeks. Not validated.",
-            "bookings": "DEMO DATA: synthetic, sized from Booking.csv. All blood types together.",
+            "bookings": "Past: real Booking.csv (booket; cancelled = Aflyst + Sent aflyst + Udeblevet, "
+                        "unconfirmed). Future: DEMO, synthetic, sized from Booking.csv. All blood types together.",
         },
         "types": types,
+        "bookingsHistory": bookings_history(as_of, np.random.default_rng(seed + 2)),
         "bookingsDemo": demo_bookings(as_of, np.random.default_rng(seed + 1)),
     }
 

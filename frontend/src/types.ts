@@ -34,11 +34,30 @@ export interface BookingDemo {
   hi: number;
 }
 
+/** Real Booking.csv history, all blood types together. */
+export interface BookingHistoryDay {
+  date: string;
+  booked: number;
+  bookedEst: boolean;
+  /** Aflyst + Sent aflyst + Udeblevet (which statuses count is OPEN, SPEC 3.1) */
+  cancelled: number;
+  cancelledEst: boolean;
+  byStatus: Record<string, number>;
+}
+
 export interface DemoData {
   asOf: string;
   notes: Record<string, string>;
   types: Record<BloodType, TypeData>;
   bookingsDemo: BookingDemo[];
+  bookingsHistory: BookingHistoryDay[];
+}
+
+export interface BookingHistoryPeriod {
+  start: Date;
+  booked: number;
+  cancelled: number;
+  estimated: boolean;
 }
 
 export type Granularity = "day" | "week" | "month";
@@ -75,10 +94,5 @@ export interface BookingPeriod {
   hi: number;
 }
 
-export interface DonationTotalPeriod {
-  start: Date;
-  donations: number;
-  estimated: boolean;
-}
 
 export type TimeRange = readonly [Date, Date];

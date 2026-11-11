@@ -33,7 +33,7 @@ Project brief, design notes and AI rulebook
 - **Colour palette:** the client has no opinion. The team decides. Color blind safe.
 - **Scope:** red blood cells (erythrocytes) from whole blood only. Expiry of individual units is out of scope `[TEAM]`: the data has counts only, no ID per donation.
 - Internal tool for staff, not for individual donors.
-- **Booking data:** delivered `[TEAM]` as `Booking.csv` (see section 3). It has no blood type, so bookings are for all types together. The team is still finding out what the file means exactly `[TEAM]`. Until then it is used only as a reference point `[TEAM]`: the demo booking and cancellation numbers are made up (synthetic), with their sizes and patterns taken from `Booking.csv`. Demo numbers must be labelled as such.
+- **Booking data:** delivered `[TEAM]` as `Booking.csv` (see section 3). It has no blood type, so bookings are for all types together. The team is still finding out what the file means exactly `[TEAM]`. Past bookings: the bookings bar chart (all blood types together) shows the real history from `Booking.csv`: how many were booked and how many cancelled on each day `[TEAM, 2026-11-11]`. Future bookings: made up (synthetic) demo numbers, sized from `Booking.csv`, labelled as demo.
 - **Feedback:** the team sends versions to the client during the project to see if it fits what they imagine. This is informal, not a formal evaluation.
 - **Confidentiality:** raw data cannot be shown (report, video). Visualizations are fine `[TEAM]`.
 - The tool supports planning. It never gives clinical instructions. Forecasts are always labelled as forecasts.
@@ -80,7 +80,7 @@ Raw files live in `Backend/Raw data/` and are committed to the team's git reposi
 
 ### 3.1 Booking data (`Booking.csv`), first analysis
 
-- **Use for now** `[TEAM]`: reference only. The meaning of the file is being looked into. The numbers below guide the synthetic demo bookings (typical daily level, weekday pattern, rough cancellation share). The dashboard does not show `Booking.csv` values directly yet.
+- **Use for now** `[TEAM, 2026-11-11]`: the real history (dates up to the last recorded day) is shown in the bookings bar chart for all blood types: booked and cancelled per day. Future days use synthetic demo bookings sized from the numbers below. The meaning of the statuses is still being looked into, so "cancelled" (Aflyst + Sent aflyst + Udeblevet) is marked as unconfirmed in the UI.
 - **Format** `[TEAM/checked]`: semicolon separated, UTF-8 with BOM, date is DD-MM-YYYY (not YYYYMMDD like the other files). Long format: one row per date and status. No duplicate date/status pairs.
 - **Range** `[checked]`: 2024-01-01 to 2026-12-30, 625 days with data. Mostly Monday to Thursday; Fridays are rare and there are no weekend rows. Days without rows are days without bookings, not missing data `[ASSUMPTION]`.
 - **Future dates** `[checked]`: the file includes bookings after the extraction date. For dates far ahead, "booket" is much lower (December 2026 averages 60-90 per day against roughly 190 normally) because those days have not filled up yet. A forecast must not read a low future "booket" as low demand.
@@ -124,6 +124,10 @@ Raw files live in `Backend/Raw data/` and are committed to the team's git reposi
 ### 4.1 What the team has designed so far `[TEAM]`
 
 - Time window switchable between day / week / month, inspired by stock-market charts.
+- A range slider with two knobs, one at each end, to choose which years are shown (e.g. 2023–2026 or 2024–2025), because one view cannot show all three years `[TEAM, 2026-11-11]`.
+- DMI-style window `[TEAM, 2026-11-11]`: the line chart (stock) and the bar chart (usage) sit in the same window, like DMI's temperature line and rain bars. Possible overplotting is to be checked in the prototype.
+- Grouped bars per day (or week/month): the bars that belong to one day stand together, with a visible gap between days `[TEAM, 2026-11-11]`.
+- Bookings bar chart for all blood types that also looks back: on this day X were booked and Y cancelled `[TEAM, 2026-11-11]`.
 - Line chart of blood stock.
 - Bar chart of bookings with a blurred area of uncertainty showing the effect of cancellations.
 - Bar chart of stock usage, going underneath the bookings so usage and bookings can be compared. May be done differently in the future.
@@ -248,13 +252,13 @@ Everything in this section is a `[PROPOSAL]` drafted with an AI on 2026-11-11, t
 
 ### 9.2 What exists now (layout test, 2026-11-11)
 
-Run: `python Backend/demo_data.py` then `npm run dev` in `frontend/` (see `frontend/README.md`).
+Branch: `ai-generated-first-view` (not on main) `[TEAM]`. Run: `python Backend/demo_data.py` then `npm run dev` in `frontend/` (see `frontend/README.md`).
 
-- Radar overview (% of desired, ▼ for below desired). It follows the period you hover in any chart. Click a type to show or hide its row.
-- One row per selected blood type: stock line + desired dashed line + blurred demo forecast; usage vs donations below (bars or lines).
-- Donations panel for all types: recorded donations, then demo bookings with a blurred cancellation range.
+- Radar overview (% of desired, ▼ for below desired). It follows the period you hover in any chart. Click a type to jump to its weather report `[TEAM]`.
+- One DMI-style window per selected blood type: stock line + desired dashed line + blurred demo forecast, with grouped usage/donations bars in the lower band (own axis on the right). Bars or lines.
+- Bookings chart for all types, at the top of the page `[TEAM]`: real history as grouped bars (booked | cancelled), then blurred demo bookings for future days.
 - Linked interaction: hover a period → highlighted in every panel, the radar and the table. Drag → range selection → table shows exact numbers.
-- Controls: day / week / month, bars / lines, blood-type checkboxes, Rh+ / Rh− / All, reset.
+- Controls: day / week / month, a two-knob time-window slider (drag both ends to choose any range, e.g. 2023–2026 or 2024–2025; click a year label to show that year) `[TEAM]`, bars / lines, blood-type checkboxes, Rh+ / Rh− / All, reset.
 - Data: `Backend/demo_data.py` writes `frontend/public/demo-data.json` (static file). FastAPI is not set up yet.
 
 ### 9.3 Scope for iteration 1 `[PROPOSAL]`
@@ -332,8 +336,9 @@ CONTEXT
   one row per date and status; statuses include booket, ledig, Aflyst,
   Sent aflyst, Udeblevet, Ombooket. Includes future dates that are not
   fully booked yet. Whether "booket" already excludes cancellations is OPEN.
-  The meaning of the file is still being checked: use it only as a
-  reference for the size of made-up demo bookings, labelled as demo data.)
+  Past days: show the real history (booked, cancelled) for all types
+  together. Future days: made-up demo bookings sized from the file,
+  labelled as demo. Status meanings are still being checked.)
   DATO is YYYYMMDD in the other files.
 - Hidden counts "<5": replace with a random whole number 0-4 (seeded) and
   mark it as estimated. This rule may change.

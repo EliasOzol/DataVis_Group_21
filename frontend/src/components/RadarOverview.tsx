@@ -37,7 +37,7 @@ export function RadarOverview({ values, selected, onToggle, periodLabel }: Props
     <div className="card">
       <h2>Overview: stock as % of desired</h2>
       <p className="sub">
-        {periodLabel} · {isForecast ? "forecast (demo baseline)" : "recorded"} · click a type to show/hide it
+        {periodLabel} · {isForecast ? "forecast (demo baseline)" : "recorded"} · click a type to open its weather report
       </p>
       <svg width="100%" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="Radar overview of stock as percent of desired">
         <g transform={`translate(${SIZE / 2},${SIZE / 2})`}>

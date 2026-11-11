@@ -59,7 +59,7 @@ export function TimePanel(p: Props) {
           <rect x={hx0} width={Math.max(1, hx1 - hx0)} y={0} height={innerH} fill="var(--hover)" />
         )}
         {/* recorded | forecast divider */}
-        <line x1={nowX} x2={nowX} y1={0} y2={innerH} stroke="var(--axis)" />
+        {nowX >= 0 && nowX <= innerW && <line x1={nowX} x2={nowX} y1={0} y2={innerH} stroke="var(--axis)" />}
         {p.children(x, innerH)}
         {p.showAxis !== false && <g ref={axisRef} transform={`translate(0,${innerH})`} />}
         <rect

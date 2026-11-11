@@ -1,17 +1,18 @@
 /**
- * Donations, all blood types together: recorded (past) + expected from DEMO
- * bookings (future) with a blurred uncertainty band (SPEC V4). Bookings have no
- * blood type (SPEC 3.1), so this panel is not split by type.
+ * Bookings, all blood types together (Booking.csv has no blood type, SPEC 3.1).
+ * Past: REAL history, grouped bars per period: booked | cancelled [TEAM].
+ * Future: DEMO bookings, blurred (V3/V5); cancelled shown as a blurred range,
+ * never one exact number (V4).
  */
 import { max, scaleLinear } from "d3";
-import { inRange, periodEnd } from "../data";
-import type { BookingPeriod, DonationTotalPeriod, Granularity, TimeRange } from "../types";
+import { groupedBars, inRange, periodEnd } from "../data";
+import type { BookingHistoryPeriod, BookingPeriod, Granularity, TimeRange } from "../types";
 import { TimePanel } from "./TimePanel";
 import { YAxis } from "./YAxis";
 
 interface Props {
-  donations: DonationTotalPeriod[];
-  bookings: BookingPeriod[];
+  history: BookingHistoryPeriod[];
+  demo: BookingPeriod[];
   width: number;
   window: TimeRange;
   granularity: Granularity;
@@ -23,51 +24,59 @@ interface Props {
 }
 
 export function BookingsPanel(p: Props) {
-  const don = p.donations.filter((d) => inRange(d.start, p.window));
-  const bk = p.bookings.filter((d) => inRange(d.start, p.window));
-  const yMax = max([...don.map((d) => d.donations), ...bk.map((b) => b.booked)]) ?? 1;
-  const hb = p.hovered ? bk.find((b) => b.start.getTime() === p.hovered!.getTime()) : undefined;
-  const hd = p.hovered ? don.find((b) => b.start.getTime() === p.hovered!.getTime()) : undefined;
+  const hist = p.history.filter((d) => inRange(d.start, p.window));
+  const demo = p.demo.filter((d) => inRange(d.start, p.window));
+  const yMax = max([...hist.map((d) => d.booked), ...demo.map((b) => b.booked)]) ?? 1;
+  const hk = p.hovered?.getTime();
+  const hh = hk === undefined ? undefined : hist.find((b) => b.start.getTime() === hk);
+  const hd = hk === undefined ? undefined : demo.find((b) => b.start.getTime() === hk);
 
   let readout = "Hover a period for numbers";
-  if (hb) readout = `Booked ${hb.booked} · expected donations ${Math.round(hb.expected)} (${Math.round(hb.lo)}–${Math.round(hb.hi)}) · DEMO`;
-  else if (hd) readout = `Recorded donations ${hd.donations}${hd.estimated ? " (~ includes est. <5)" : ""}`;
+  if (hh) {
+    const pct = hh.booked > 0 ? Math.round((100 * hh.cancelled) / hh.booked) : 0;
+    readout = `Booked ${hh.booked} · cancelled ${hh.cancelled} (${pct} %)${hh.estimated ? " · ~ includes est. <5" : ""}`;
+  } else if (hd) {
+    readout = `DEMO: booked ${hd.booked} · expected cancelled ${Math.round(hd.booked - hd.hi)}–${Math.round(hd.booked - hd.lo)}`;
+  }
 
   return (
     <div className="card">
       <div className="rowhead">
-        <h2>Donations, all blood types <span className="badge">bookings: DEMO DATA</span></h2>
+        <h2>Bookings, all blood types</h2>
         <span className="readout">{readout}</span>
       </div>
       <div className="legend">
-        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>recorded donations</span>
-        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" opacity="0.45" filter="url(#blur-soft)" /></svg>expected from bookings (range = cancellation uncertainty)</span>
-        <span className="key"><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" rx="2" fill="none" stroke="var(--ink-2)" /></svg>booked</span>
+        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--booked)" /></svg>booked</span>
+        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--cancelled)" /></svg>cancelled (Aflyst + Sent aflyst + Udeblevet, unconfirmed)</span>
+        <span className="key"><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="var(--booked)" opacity="0.4" filter="url(#blur-soft)" /></svg>future: demo data, blurred</span>
       </div>
-      <TimePanel {...p} height={150} label="Donations, all blood types">
+      <TimePanel {...p} height={170} label="Bookings and cancellations, all blood types">
         {(x, h) => {
+          const x1 = x.range()[1] ?? 0;
           const y = scaleLinear().domain([0, yMax * 1.08]).range([h, 0]).nice();
-          const w = (d: Date) => Math.max(1, x(periodEnd(d, p.granularity)) - x(d) - 2);
           return (
             <>
-              <YAxis y={y} width={x.range()[1] ?? 0} />
-              {don.map((d) => (
-                <rect key={d.start.getTime()} x={x(d.start) + 1} width={w(d.start)} y={y(d.donations)}
-                  height={h - y(d.donations)} fill="var(--donations)" rx={Math.min(2, w(d.start) / 2)} />
-              ))}
-              {bk.map((b) => {
-                const bw = w(b.start);
-                const x0 = x(b.start) + 1;
+              <YAxis y={y} width={x1} />
+              {hist.map((d) => {
+                const [b, c] = groupedBars(x(d.start), x(periodEnd(d.start, p.granularity)), 2);
+                if (!b || !c) return null;
+                const rx = Math.min(2, b.w / 2);
                 return (
-                  <g key={b.start.getTime()}>
-                    {/* booked: outline only */}
-                    <rect x={x0} width={bw} y={y(b.booked)} height={h - y(b.booked)} fill="none"
-                      stroke="var(--ink-2)" strokeWidth={1} rx={2} />
-                    {/* expected: soft bar up to lo, blurred band lo..hi */}
-                    <rect x={x0 + 2} width={Math.max(1, bw - 4)} y={y(b.lo)} height={h - y(b.lo)}
-                      fill="var(--donations)" opacity={0.45} rx={2} />
-                    <rect x={x0 + 2} width={Math.max(1, bw - 4)} y={y(b.hi)} height={y(b.lo) - y(b.hi)}
-                      fill="var(--donations)" opacity={0.35} filter="url(#blur-soft)" />
+                  <g key={d.start.getTime()}>
+                    <rect x={b.x} width={b.w} y={y(d.booked)} height={h - y(d.booked)} fill="var(--booked)" rx={rx} />
+                    <rect x={c.x} width={c.w} y={y(d.cancelled)} height={h - y(d.cancelled)} fill="var(--cancelled)" rx={rx} />
+                  </g>
+                );
+              })}
+              {demo.map((d) => {
+                const [b, c] = groupedBars(x(d.start), x(periodEnd(d.start, p.granularity)), 2);
+                if (!b || !c) return null;
+                const cLo = d.booked - d.hi;
+                const cHi = d.booked - d.lo;
+                return (
+                  <g key={d.start.getTime()}>
+                    <rect x={b.x} width={b.w} y={y(d.booked)} height={h - y(d.booked)} fill="var(--booked)" opacity={0.4} filter="url(#blur-soft)" />
+                    <rect x={c.x} width={c.w} y={y(cHi)} height={Math.max(2, y(cLo) - y(cHi))} fill="var(--cancelled)" opacity={0.55} filter="url(#blur-soft)" />
                   </g>
                 );
               })}

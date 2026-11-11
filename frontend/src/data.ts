@@ -3,9 +3,10 @@ import { utcDay, utcMonday, utcMonth, utcParse, type CountableTimeInterval } fro
 import type {
   BloodType,
   BookingDemo,
+  BookingHistoryDay,
+  BookingHistoryPeriod,
   BookingPeriod,
   DemoData,
-  DonationTotalPeriod,
   ForecastPeriod,
   Granularity,
   TimeRange,
@@ -105,19 +106,37 @@ export function aggregateBookings(list: readonly BookingDemo[], g: Granularity):
     }));
 }
 
-/** Recorded donations summed over all blood types (bookings have no type). */
-export function totalDonations(data: DemoData, g: Granularity): DonationTotalPeriod[] {
-  const m = new Map<number, DonationTotalPeriod>();
+/** Real booking history summed per period (booked and cancelled). */
+export function aggregateBookingHistory(list: readonly BookingHistoryDay[], g: Granularity): BookingHistoryPeriod[] {
+  const groups = groupBy(list, (b) => periodStart(parseDate(b.date), g).getTime());
+  return [...groups.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([t, days]) => ({
+      start: new Date(t),
+      booked: days.reduce((s, d) => s + d.booked, 0),
+      cancelled: days.reduce((s, d) => s + d.cancelled, 0),
+      estimated: days.some((d) => d.bookedEst || d.cancelledEst),
+    }));
+}
+
+/** First recorded day across all blood types. */
+export function dataStart(data: DemoData): Date {
+  let min = Infinity;
   for (const bt of BLOOD_TYPES) {
-    for (const p of aggregateType(data.types[bt], g)) {
-      const k = p.start.getTime();
-      const cur = m.get(k) ?? { start: p.start, donations: 0, estimated: false };
-      cur.donations += p.donations;
-      cur.estimated ||= p.donationsEst;
-      m.set(k, cur);
-    }
+    const first = data.types[bt].recorded[0];
+    if (first) min = Math.min(min, parseDate(first.date).getTime());
   }
-  return [...m.values()].sort((a, b) => a.start.getTime() - b.start.getTime());
+  return new Date(min);
+}
+
+/** Bar geometry inside one period: a group with a gap on both sides, n bars side by side. */
+export function groupedBars(x0: number, x1: number, n: number): { x: number; w: number }[] {
+  const full = Math.max(1, x1 - x0);
+  const pad = full * 0.18; // gap between periods so each day/week reads as one group
+  const inner = Math.max(1, full - 2 * pad);
+  const gap = n > 1 ? Math.min(2, inner * 0.1) : 0;
+  const w = Math.max(1, (inner - gap * (n - 1)) / n);
+  return Array.from({ length: n }, (_, i) => ({ x: x0 + pad + i * (w + gap), w }));
 }
 
 export function inRange(d: Date, r: TimeRange): boolean {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateBookings, aggregateForecast, aggregateType, parseDate, windowFor } from "./data";
+import { aggregateBookingHistory, aggregateBookings, aggregateForecast, aggregateType, groupedBars, parseDate, windowFor } from "./data";
 import type { TypeData } from "./types";
 
 const day = (date: string, stock: number | null, usage: number, donations: number, est = false) => ({
@@ -66,5 +66,24 @@ describe("windowFor", () => {
     const [a, b] = windowFor("day", parseDate("2026-09-30"));
     expect(a.toISOString().slice(0, 10)).toBe("2026-08-20");
     expect(b.toISOString().slice(0, 10)).toBe("2026-10-15");
+  });
+});
+
+describe("groupedBars", () => {
+  it("leaves a gap between periods and keeps the pair together", () => {
+    const [a, b] = groupedBars(0, 100, 2);
+    expect(a!.x).toBeGreaterThan(0); // gap before the group
+    expect(b!.x + b!.w).toBeLessThan(100); // gap after the group
+    expect(b!.x - (a!.x + a!.w)).toBeLessThanOrEqual(2); // bars in a group touch closely
+  });
+});
+
+describe("aggregateBookingHistory", () => {
+  it("sums booked and cancelled per week and keeps the estimated flag", () => {
+    const day = (date: string, booked: number, cancelled: number, est = false) =>
+      ({ date, booked, bookedEst: false, cancelled, cancelledEst: est, byStatus: {} });
+    const out = aggregateBookingHistory([day("2026-09-28", 100, 10), day("2026-09-29", 50, 5, true)], "week");
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ booked: 150, cancelled: 15, estimated: true });
   });
 });

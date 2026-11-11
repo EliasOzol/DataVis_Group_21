@@ -1,9 +1,10 @@
-import { utcFormat } from "d3";
+import { utcDay, utcFormat } from "d3";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  aggregateBookings, aggregateForecast, aggregateType, parseDate, periodEnd, periodStart,
-  radarValues, totalDonations, windowFor,
+  aggregateBookingHistory, aggregateBookings, aggregateForecast, aggregateType, dataStart, parseDate,
+  periodEnd, periodStart, radarValues, windowFor,
 } from "./data";
+import { YearSlider } from "./components/YearSlider";
 import { BookingsPanel } from "./components/BookingsPanel";
 import { DataTable } from "./components/DataTable";
 import { RadarOverview } from "./components/RadarOverview";
@@ -42,7 +43,23 @@ export function App({ data }: { data: DemoData }) {
     return out;
   }, [data, granularity]);
   const bookings = useMemo(() => aggregateBookings(data.bookingsDemo, granularity), [data, granularity]);
-  const donations = useMemo(() => totalDonations(data, granularity), [data, granularity]);
+  const history = useMemo(() => aggregateBookingHistory(data.bookingsHistory, granularity), [data, granularity]);
+  const start = useMemo(() => dataStart(data), [data]);
+  // End of the slider: day after the last forecast / demo-booking day.
+  const end = useMemo(() => {
+    const last = [...BLOOD_TYPES.flatMap((bt) => data.types[bt].forecast.map((f) => f.date)),
+      ...data.bookingsDemo.map((b) => b.date), data.asOf].sort().at(-1) ?? data.asOf;
+    return utcDay.offset(parseDate(last), 1);
+  }, [data]);
+  const defaultRange = useMemo<TimeRange>(() => {
+    const [a, b] = windowFor("day", asOf);
+    return [a < start ? start : a, b > end ? end : b];
+  }, [asOf, start, end]);
+  /** two-knob slider: the visible time window */
+  const [range, setRange] = useState<TimeRange>(defaultRange);
+  /** blood type to scroll to after a radar click */
+  const [jumpTo, setJumpTo] = useState<BloodType | null>(null);
+  const [flash, setFlash] = useState<BloodType | null>(null);
 
   // Default selection: types below desired on the as-of day (SPEC 4.1b: marked in overview).
   const defaultSel = useMemo(() => {
@@ -54,26 +71,51 @@ export function App({ data }: { data: DemoData }) {
   }, [data, asOf]);
   const [selected, setSelected] = useState<ReadonlySet<BloodType>>(defaultSel);
 
-  const window = windowFor(granularity, asOf);
+  const window = range;
+  const lastShown = utcDay.offset(range[1], -1);
+  const focus = periodStart(lastShown > asOf ? asOf : lastShown, granularity);
+
+  useEffect(() => {
+    if (!jumpTo) return;
+    document.getElementById(`report-${jumpTo}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setFlash(jumpTo);
+    setJumpTo(null);
+    const t = setTimeout(() => setFlash(null), 1400);
+    return () => clearTimeout(t);
+  }, [jumpTo]);
+  const openReport = (bt: BloodType) => {
+    setSelected((s) => (s.has(bt) ? s : new Set([...s, bt])));
+    setJumpTo(bt);
+  };
   const [mainRef, mainW] = useWidth<HTMLDivElement>();
+  // Header height -> CSS var, so the sticky legend sits right under the sticky header.
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() =>
+      document.documentElement.style.setProperty("--header-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const chartW = Math.max(320, mainW - 26);
 
-  const radarAt = hovered ?? periodStart(asOf, granularity);
+  const radarAt = hovered ?? focus;
   const radar = radarValues(agg, data, radarAt);
   const toggle = (bt: BloodType) =>
     setSelected((s) => { const n = new Set(s); if (n.has(bt)) n.delete(bt); else n.add(bt); return n; });
   const setRh = (sign: "+" | "-" | "all") =>
     setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
-  const reset = () => { setSelected(defaultSel); setBrush(null); setGranularity("day"); setFlowMode("bar"); };
+  const reset = () => { setSelected(defaultSel); setBrush(null); setGranularity("day"); setFlowMode("bar"); setRange(defaultRange); };
 
   const shownTypes = BLOOD_TYPES.filter((bt) => selected.has(bt));
   const fmt = PERIOD_FMT[granularity];
   const tableRange: TimeRange = brush ?? (hovered
     ? [hovered, periodEnd(hovered, granularity)]
-    : [periodStart(asOf, granularity), periodEnd(periodStart(asOf, granularity), granularity)]);
+    : [focus, periodEnd(focus, granularity)]);
   const rangeLabel = brush
     ? `${fmt(brush[0])} → ${fmt(new Date(brush[1].getTime() - 1))}`
-    : hovered ? fmt(hovered) : `${fmt(periodStart(asOf, granularity))} (latest)`;
+    : hovered ? fmt(hovered) : `${fmt(focus)}${focus.getTime() === periodStart(asOf, granularity).getTime() ? " (latest)" : ""}`;
   const shared = { width: chartW, window, granularity, asOf, hovered, brush, onHover: setHovered, onBrush: setBrush };
 
   return (
@@ -86,10 +128,10 @@ export function App({ data }: { data: DemoData }) {
         </defs>
       </svg>
 
-      <header className="bar">
+      <header className="bar" ref={headerRef}>
         <h1>Blood stock report</h1>
         <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
-        <span className="badge" title={Object.values(data.notes).join("\n")}>Layout test · forecast &amp; bookings are DEMO</span>
+        <span className="badge" title={Object.values(data.notes).join("\n")}>AI first view · forecast &amp; future bookings are DEMO</span>
         <div className="group">
           <span className="label">Period</span>
           <div className="seg">
@@ -101,7 +143,7 @@ export function App({ data }: { data: DemoData }) {
           </div>
         </div>
         <div className="group">
-          <span className="label">Usage view</span>
+          <span className="label">Usage &amp; donations</span>
           <div className="seg">
             {(["bar", "line"] as const).map((m) => (
               <button key={m} aria-pressed={flowMode === m} onClick={() => setFlowMode(m)}>{m === "bar" ? "Bars" : "Lines"}</button>
@@ -124,26 +166,31 @@ export function App({ data }: { data: DemoData }) {
 
       <div className="layout">
         <aside className="side">
-          <RadarOverview values={radar} selected={selected} onToggle={toggle} periodLabel={fmt(radarAt)} />
+          <RadarOverview values={radar} selected={selected} onToggle={openReport} periodLabel={fmt(radarAt)} />
           <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
-            agg={agg} bookings={bookings} hovered={hovered} />
+            agg={agg} bookings={bookings} history={history} hovered={hovered} />
         </aside>
 
         <main className="main" ref={mainRef}>
+          <div className="sticky-stack">
+          <YearSlider start={start} end={end} value={range}
+            onChange={(r) => { setRange(r); setBrush(null); }} onReset={() => setRange(defaultRange)} />
           <div className="legend card" style={{ padding: "8px 12px" }}>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock (free, recorded)</span>
             <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast + range (demo baseline)</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired stock</span>
-            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used (transfusions)</span>
-            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated</span>
+            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used (transfusions), right axis</span>
+            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated, right axis</span>
             <span className="key">vertical line = last recorded day</span>
           </div>
+          </div>
 
-          <BookingsPanel donations={donations} bookings={bookings} {...shared} />
+
+          <BookingsPanel history={history} demo={bookings} {...shared} />
 
           {shownTypes.length === 0 && <div className="card">No blood types selected. Use the checkboxes or click a type in the overview.</div>}
           {shownTypes.map((bt) => (
-            <TypeRow key={bt} bloodType={bt} desired={agg[bt].desired} recorded={agg[bt].recorded}
+            <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired} recorded={agg[bt].recorded}
               forecast={agg[bt].forecast} flowMode={flowMode} {...shared} />
           ))}
         </main>

@@ -22,6 +22,6 @@ npm run dev                                   # http://localhost:5173
 - **Recorded** (real, from the raw files): stock (free), usage, donations, desired stock.
   `"<5"` values are replaced by a seeded random 0–4 and marked `~` (SPEC 3).
 - **Forecast**: demo baseline (last stock + mean weekday change over 8 weeks). Not validated.
-- **Bookings**: demo data, sized from `Booking.csv`, all blood types together (SPEC 3.1).
+- **Bookings** (all blood types together): past days are the real `Booking.csv` history (booked, cancelled); future days are demo data sized from it (SPEC 3.1).
 
 `demo-data.json` is generated and gitignored. Run step 1 again after the raw data changes.

@@ -1,5 +1,8 @@
 /* Placeholder theme (SPEC V7): one file, colour-blind-safe, light + dark.
-   Series colours validated (dataviz validator, all-pairs): stock / usage / donations. */
+   No red-vs-green (V6). Usage/donations = orange/blue, the standard CVD-safe pair
+   (validator: CVD dE 24.7 light / 26.8 dark). Stock = dark neutral line (like DMI's
+   temperature line); desired = lighter grey, dashed. Booked/cancelled = violet/pink
+   (validated separately, own chart). */
 :root {
   color-scheme: light;
   --page: #f9f9f7;
@@ -10,10 +13,12 @@
   --grid: #e1e0d9;
   --axis: #c3c2b7;
   --border: rgba(11, 11, 11, 0.1);
-  --stock: #2a78d6;
+  --stock: #24231f;
   --usage: #eb6834;
-  --donations: #1baf7a;
-  --desired: #52514e;
+  --donations: #2a78d6;
+  --booked: #6250d6;
+  --cancelled: #e87ba4;
+  --desired: #898781;
   --below: #d03b3b; /* status "critical": always with ▼ icon + text (V6) */
   --hover: rgba(11, 11, 11, 0.06);
   --brush: rgba(42, 120, 214, 0.12);
@@ -31,10 +36,12 @@
     --grid: #2c2c2a;
     --axis: #383835;
     --border: rgba(255, 255, 255, 0.1);
-    --stock: #3987e5;
+    --stock: #f0efec;
     --usage: #d95926;
-    --donations: #199e70;
-    --desired: #c3c2b7;
+    --donations: #3987e5;
+    --booked: #9085e9;
+    --cancelled: #d55181;
+    --desired: #898781;
     --hover: rgba(255, 255, 255, 0.07);
     --brush: rgba(57, 135, 229, 0.18);
     --demo-bg: #3a2e10;
@@ -118,3 +125,36 @@ table.nums tr.fc td { font-style: italic; color: var(--ink-2); }
   .layout { grid-template-columns: 1fr; }
   .side { position: static; }
 }
+
+/* time-window slider: two knobs on one track */
+.slider .range { position: relative; height: 26px; margin-top: 4px; }
+.slider .track { position: absolute; top: 11px; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--grid); }
+.slider .track.sel { right: auto; background: var(--stock); }
+.slider .range { cursor: pointer; touch-action: none; }
+.slider .knob-labels { position: relative; height: 16px; margin: 2px 9px 0; }
+.slider .knob-label {
+  position: absolute; bottom: 0; white-space: nowrap;
+  font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.slider .knob {
+  position: absolute; top: 4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--stock); cursor: ew-resize; touch-action: none;
+}
+.slider .knob:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* jump target from the radar: clear the sticky header, flash briefly */
+.report { scroll-margin-top: calc(var(--header-h, 88px) + 190px); transition: box-shadow 0.3s; }
+.report.flash { box-shadow: 0 0 0 3px var(--donations); }
+
+/* slider + legend: stay at the top, then follow the page under the header */
+.sticky-stack {
+  position: sticky; top: var(--header-h, 88px); z-index: 4;
+  display: grid; gap: 8px; background: var(--page); padding: 4px 0 8px; margin-top: -4px;
+}
+.slider .years { position: relative; height: 22px; }
+.slider .year {
+  position: absolute; transform: translateX(-2px); border: 0; background: transparent;
+  color: var(--muted); font-size: 12px; padding: 2px 4px; cursor: pointer; border-left: 1px solid var(--axis);
+}
+.slider .year.on { color: var(--ink); font-weight: 700; }
+.slider .year:hover { background: var(--hover); }
