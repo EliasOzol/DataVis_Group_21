@@ -1,0 +1,5 @@
+__pycache__/
+.pytest_cache/
+.venv/
+# generated demo output
+Backend/radar_overview.png

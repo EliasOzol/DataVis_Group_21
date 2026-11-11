@@ -1,6 +1,6 @@
 Blodbanken Aarhus: Stock Forecast Dashboard
 Project brief, design notes and AI rulebook
-Version 0.4 Team: Elias, Trine, Laura, Signe Stack: TypeScript (frontend), Python (backend)
+Version 0.5 Team: Elias, Trine, Laura, Signe Stack: TypeScript (frontend), Python (backend)
 
 
 0. How to use this document
@@ -27,7 +27,7 @@ Version 0.4 Team: Elias, Trine, Laura, Signe Stack: TypeScript (frontend), Pytho
    Colour palette: the client has no opinion. The team decides. Color blind safe
    Scope: red blood cells (erythrocytes) from whole blood only. Expiry of individual units is out of scope [TEAM]: the data has counts only, no ID per donation.
    Internal tool for staff, not for individual donors.
-   Booking data: not delivered yet. Quick fix [TEAM]: a script that produces how many donors may come in per day, with a random number for cancellations, so the cancellation uncertainty can be shown. This is placeholder data and must be labelled as such.
+   Booking data: delivered [TEAM] as Booking.csv (see section 3). It has no blood type, so bookings are for all types together. The team is still finding out what the file means exactly [TEAM]. Until then it is used only as a reference point [TEAM]: the demo booking and cancellation numbers are made up (synthetic), with their sizes and patterns taken from Booking.csv. Demo numbers must be labelled as such.
    Feedback: the team sends versions to the client during the project to see if it fits what they imagine. This is informal, not a formal evaluation.
    Confidentiality: raw data cannot be shown (report, video). Visualizations are fine [TEAM].
    The tool supports planning. It never gives clinical instructions. Forecasts are always labelled as forecasts.
@@ -40,7 +40,7 @@ Version 0.4 Team: Elias, Trine, Laura, Signe Stack: TypeScript (frontend), Pytho
    2.2 Data abstraction
    Temporal, multivariate data, one series per blood type. Eight types: A+, A-, B+, B-, AB+, AB-, O+, O-.
    Volume: three years of data [TEAM].
-   Scales: blood type nominal; date temporal (daily); stock, usage, bookings (soon to come), donations discrete quantitative; cancellation percentage continuous quantitative.
+   Scales: blood type nominal; date temporal (daily); stock, usage, bookings (demo numbers for now, see 3.1), donations discrete quantitative; cancellation percentage continuous quantitative.
    2.3 Task abstraction (work in progress, to be developed carefully)
    Goal
    Status
@@ -61,7 +61,7 @@ Version 0.4 Team: Elias, Trine, Laura, Signe Stack: TypeScript (frontend), Pytho
 
 
 3. Data
-   Raw files live in data/raw/ (never committed).
+   Raw files live in Backend/Raw data/ and are committed to the team's git repository [TEAM]. The earlier "never committed" rule was a misunderstanding. The confidentiality rule still applies: raw data is not shown in the report or video (section 1).
 
 File
 Columns
@@ -81,9 +81,20 @@ Meaning of ANTAL: TBA by the team. Do not use until clarified
 Donation history (tappehistorik_fuldblod.csv)
 Dato, Blodtype, n_tapninger
 n_tapninger = number of donations for a specific date [TEAM]
-Bookings and cancellations (future)
-bookings per day, cancellations per day or cancellation percentage per day
-Not delivered. Placeholder script for now (section 1)
+Bookings (Booking.csv)
+Dato - bookingtid; Bookingstatus; Donor bookinger ProSang, antal
+Number of donor bookings per day per booking status [TEAM]. All blood types together (no blood type column). See 3.1
+
+3.1 Booking data (Booking.csv), first analysis
+Use for now [TEAM]: reference only. The meaning of the file is being looked into. The numbers below guide the synthetic demo bookings (typical daily level, weekday pattern, rough cancellation share). The dashboard does not show Booking.csv values directly yet.
+Format [TEAM/checked]: semicolon separated, UTF-8 with BOM, date is DD-MM-YYYY (not YYYYMMDD like the other files). Long format: one row per date and status. No duplicate date/status pairs.
+Range [checked]: 2024-01-01 to 2026-12-30, 625 days with data. Mostly Monday to Thursday; Fridays are rare and there are no weekend rows. Days without rows are days without bookings, not missing data [ASSUMPTION].
+Future dates [checked]: the file includes bookings after the extraction date. For dates far ahead, "booket" is much lower (December 2026 averages 60-90 per day against roughly 190 normally) because those days have not filled up yet. A forecast must not read a low future "booket" as low demand.
+Statuses (10). The English meanings are an AI translation [ASSUMPTION], to be confirmed by the team or Sabina:
+  booket (booked, median 194/day), ledig (free slots, 45), Ombooket (rebooked, 45), Aflyst (cancelled, 26), Sent aflyst (cancelled late, 25), Sent ombooket (rebooked late, 23), Afvist (rejected, 8), Udeblevet (no-show, 6), overbooket (overbooked, often <5), Aflyst pga. udmelding (cancelled because the donor left the register, always <5).
+Link to donations [checked]: on days that exist in both files, recorded donations (tappehistorik, summed over blood types) are about 96 % of "booket" (median; correlation 0.96). This suggests "booket" counts bookings that still stand on the day, with cancellations already removed [ASSUMPTION, OPEN: confirm with Sabina]. If true, the section 7 formula bookings x (1 - cancellation rate) would subtract cancellations twice.
+[OPEN] Which statuses count as "cancellations" for the uncertainty band (Aflyst, Sent aflyst, Udeblevet, rebookings?).
+[OPEN] Bookings are not split by blood type. How to connect them to the per-type stock view.
 
 
 Format notes:
@@ -93,7 +104,8 @@ The blood type for O is the letter O, not zero.
 Column-name case differs between files (Dato vs DATO). Normalise in one loader function.
 Data handling
 Cleaning is not part of the graded project. Keep it to what is needed to read the files. (Some days are all 0's for the values.)
-How to treat odd or hidden values is decided by the team case by case. Estimating or generating values is allowed when the team decides it, for example placeholder bookings, or small counts (such as below 5) if they are hidden for privacy reasons. It must be labelled.
+How to treat odd or hidden values is decided by the team case by case. Estimating or generating values is allowed when the team decides it. It must be labelled.
+Hidden small counts ("<5") [TEAM, open to change]: they do not need to be hidden. For now each "<5" is replaced by a random whole number from 0 to 4 (seeded, so results are reproducible) and marked as estimated in the data and in the UI. The team may change this rule later.
 
 
 4. Design concept: "the weather report for blood"
@@ -162,10 +174,10 @@ Desired stock is dashed and the forecast is a blurred dashed line. Check in a pr
 
 
 7. Forecast and uncertainty (draft)
-   Expected donations from bookings: bookings x (1 - cancellation rate) [TEAM idea, to be verified].
+   Expected donations from bookings: bookings x (1 - cancellation rate) [TEAM idea, to be verified]. Note from 3.1: "booket" may already exclude cancellations (donations are about 96 % of booket), so this formula may need to change.
    Uncertainty for a specific day: how much real donations may differ from the expectation, based on the history of cancellations [PROPOSAL].
    Models should be explainable. Start with simple baselines (same weekday last week, 7-day average). Use a more complex method only if it clearly does better on past data [PROPOSAL].
-   Bookings and cancellations are not available yet. Use the placeholder script.
+   Booking.csv is available but its meaning is not confirmed (section 3.1). For the demo, use synthetic bookings and cancellations whose sizes are taken from Booking.csv, labelled as demo data.
 
 
 8. Architecture
@@ -177,16 +189,16 @@ Desired stock is dashed and the forecast is a blurred dashed line. Check in a pr
    Generate TypeScript types from the FastAPI OpenAPI schema so the two sides match.
    Data stays local. No external database.
 
-data/raw (CSV, private)
+Backend/Raw data (CSV, committed, not shown in report/video)
 -> backend: load, tidy, forecast
 -> FastAPI JSON API
 -> frontend (TypeScript): charts and interaction
 
 /backend   app/ (main, api, schemas, loaders, forecast), tests/
 /frontend  src/ (api, components, state, theme), tests/
-/data      raw/ (gitignored), synthetic/
+/data      synthetic/   (raw CSVs currently live in Backend/Raw data/, committed)
 /docs      DECISIONS.md, AI_USE_LOG.md
-/tools     make_synthetic.py (placeholder bookings and fake data)
+/tools     make_synthetic.py (demo bookings and fake data, using Booking.csv as reference)
 
 
 9. Planning
@@ -214,8 +226,16 @@ CONTEXT
   desired: BLODTYPE, ANTAL, ØNSKET_LAGER (constant per blood type)
   production (meaning of ANTAL unknown): DATO, BLODTYPE, ANTAL
   donations: Dato, Blodtype, n_tapninger (donations on that date)
-  bookings/cancellations: not delivered; use a labelled placeholder.
-  DATO is YYYYMMDD.
+  bookings: Dato - bookingtid; Bookingstatus; Donor bookinger ProSang, antal
+  (semicolon separated, date DD-MM-YYYY, all blood types together,
+  one row per date and status; statuses include booket, ledig, Aflyst,
+  Sent aflyst, Udeblevet, Ombooket. Includes future dates that are not
+  fully booked yet. Whether "booket" already excludes cancellations is OPEN.
+  The meaning of the file is still being checked: use it only as a
+  reference for the size of made-up demo bookings, labelled as demo data.)
+  DATO is YYYYMMDD in the other files.
+- Hidden counts "<5": replace with a random whole number 0-4 (seeded) and
+  mark it as estimated. This rule may change.
 - Agreed design: day/week/month window; line chart of stock; bar chart of
   bookings with a blurred uncertainty area for cancellations; bar chart of
   usage; desired stock as a dashed line; forecast as a blurred dashed line;
@@ -254,7 +274,9 @@ RULES
 11. Open questions
     Meaning of ANTAL in the production file (TBA).
     Which stock number the line shows, and how quarantine is handled (team decision).
-    When real bookings and cancellations arrive, and in which fields.
+    Bookings: does "booket" already exclude cancellations? What do the statuses mean exactly, and which ones count as cancellations? (SABINA QUESTION)
+    Bookings have no blood type. How do they connect to the per-type views?
+    Is 0-4 the right range for "<5", or should it be 1-4 (the files also contain explicit 0s)?
     How a "warning" is defined, if added.
     UI language and palette (team decision).
     SABINA QUESTION: is it okay to be only in english or danish necessary?
