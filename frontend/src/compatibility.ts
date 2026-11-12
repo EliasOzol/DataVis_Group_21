@@ -5,6 +5,7 @@
  * Rule: a donor can give to a recipient when the recipient has every antigen
  * (A, B, RhD) the donor has. O- has none (gives to all), AB+ has all (gets from all).
  */
+import type { RadarValue } from "./data";
 import type { BloodType, RecordedDay, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
@@ -84,42 +85,105 @@ export function fullCoverage(stock: Record<BloodType, number>): Allocation {
  * 8 types -> 255 groups, cheap.
  */
 export function fairLevel(stock: Record<BloodType, number>, desired: Record<BloodType, number>): number {
-  let best = Infinity;
-  const n = BLOOD_TYPES.length;
-  for (let mask = 1; mask < 1 << n; mask++) {
-    const group = BLOOD_TYPES.filter((_, i) => mask & (1 << i));
-    const need = group.reduce((s, r) => s + desired[r], 0);
-    if (need <= 0) continue;
-    const supply = BLOOD_TYPES.filter((d) => group.some((r) => canGive(d, r)))
-      .reduce((s, d) => s + Math.max(0, stock[d]), 0);
-    best = Math.min(best, supply / need);
-  }
-  return best === Infinity ? 0 : best;
+  const lv = evenLevels(stock, desired);
+  // the first round of the even spread is exactly this level: the lowest group
+  const vals = BLOOD_TYPES.filter((bt) => desired[bt] > 0).map((bt) => lv[bt]);
+  return vals.length ? Math.min(...vals) : 0;
 }
 
 /**
- * Mode "shared split": every unit counted once (the 8 groups add up to the real
- * total). Lifts the worst-off group as high as possible (fairLevel), then gives
- * whatever is left back to the donor's own type [PROPOSAL, SPEC 4.5, OPEN q.11].
+ * Even levels (fraction of desired) per recipient group: "water filling".
+ * Lift all groups together until some group cannot go higher (its compatible
+ * donors are used up), freeze it, keep lifting the rest with what is left, and so
+ * on. The result is as even as the compatibility rules allow, and the lowest
+ * group is as high as possible (lexicographic max-min).
+ *
+ * Each round is exact (Gale/Hall): for every set M of groups, the stock of donors
+ * that can give to M must cover the frozen groups' fixed need in M plus
+ * L x desired of the unfrozen groups in M.
+ */
+export function evenLevels(stock: Record<BloodType, number>, desired: Record<BloodType, number>): Record<BloodType, number> {
+  const n = BLOOD_TYPES.length;
+  const st = BLOOD_TYPES.map((bt) => Math.max(0, stock[bt]));
+  const de = BLOOD_TYPES.map((bt) => desired[bt]);
+  const supply = maskSum(st, DONOR_MASK);
+  const lv = new Array<number>(n).fill(0);
+  let frozen = 0;
+  de.forEach((d, i) => { if (d <= 0) frozen |= 1 << i; });
+  const all = (1 << n) - 1;
+  while (frozen !== all) {
+    let best = Infinity;
+    let tight = 0;
+    for (let mask = 1; mask <= all; mask++) {
+      let free = 0;
+      let fixed = 0;
+      for (let i = 0; i < n; i++) {
+        if (!(mask & (1 << i))) continue;
+        if (frozen & (1 << i)) fixed += lv[i]! * de[i]!;
+        else free += de[i]!;
+      }
+      if (free <= 0) continue;
+      const L = Math.max(0, (supply[mask]! - fixed) / free);
+      if (L < best - 1e-9) { best = L; tight = mask & ~frozen; }
+      else if (Math.abs(L - best) <= 1e-9) tight |= mask & ~frozen;
+    }
+    if (!tight) break; // safety, should not happen
+    for (let i = 0; i < n; i++) if (tight & (1 << i)) lv[i] = best;
+    frozen |= tight;
+  }
+  return Object.fromEntries(BLOOD_TYPES.map((bt, i) => [bt, lv[i]!])) as Record<BloodType, number>;
+}
+
+/**
+ * DONOR_MASK[m]: bit set of donor types that can give to at least one recipient
+ * in the bit set m. Fixed by the rules, so computed once.
+ */
+const DONOR_MASK: readonly number[] = (() => {
+  const n = BLOOD_TYPES.length;
+  const out = [0];
+  for (let mask = 1; mask < 1 << n; mask++) {
+    let d = 0;
+    BLOOD_TYPES.forEach((donor, i) => {
+      if (BLOOD_TYPES.some((r, j) => mask & (1 << j) && canGive(donor, r))) d |= 1 << i;
+    });
+    out.push(d);
+  }
+  return out;
+})();
+
+/** For every recipient set m: total stock of the donors in DONOR_MASK[m]. */
+function maskSum(stock: readonly number[], donorMask: readonly number[]): number[] {
+  return donorMask.map((d) => {
+    let s = 0;
+    for (let i = 0; i < stock.length; i++) if (d & (1 << i)) s += stock[i]!;
+    return s;
+  });
+}
+
+/**
+ * Mode "shared split" ("spread evenly"): every unit counted once (the 8 groups
+ * add up to the real total), spread as evenly as the rules allow (evenLevels)
+ * [TEAM idea 2026-11-12, method PROPOSAL, SPEC 4.5, OPEN q.11].
  *
  * Steps:
- * 1. Target per recipient = L x desired.
+ * 1. Target per recipient = its even level x desired.
  * 2. Own type first. This never makes the target unreachable: anyone who can use
  *    a unit of type X can also use every unit that X itself can receive.
  * 3. The rest of each target from other compatible donors, by max flow. Donors
  *    that can serve the fewest groups are tried first, so O- is used last.
- * 4. Leftover stock stays with its own type.
+ * 4. Leftover stock (rounding only) stays with its own type.
  */
 export function sharedSplit(stock: Record<BloodType, number>, desired: Record<BloodType, number>): Allocation {
-  const L = fairLevel(stock, desired);
+  const lv = evenLevels(stock, desired);
   const out = emptyAllocation();
   const left = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, Math.max(0, stock[bt])])) as Record<BloodType, number>;
   const need = {} as Record<BloodType, number>;
   for (const r of BLOOD_TYPES) {
-    const own = Math.min(left[r], L * desired[r]);
+    const target = (lv[r] ?? 0) * desired[r];
+    const own = Math.min(left[r], target);
     out[r][r] = own;
     left[r] -= own;
-    need[r] = L * desired[r] - own;
+    need[r] = target - own;
   }
   const flow = maxFlow(left, need);
   for (const [d, r, f] of flow) {
@@ -135,8 +199,6 @@ export type CompatMode = "split" | "full";
 export interface AllocatedPeriod {
   start: Date;
   alloc: Allocation;
-  /** fair level as a fraction of desired (split mode only) */
-  level: number | null;
   /** any of the 8 stock values in this period came from a hidden "<5" */
   estimated: boolean;
 }
@@ -169,11 +231,36 @@ export function allocatePeriods(
     out.push({
       start: new Date(k),
       alloc: mode === "split" ? sharedSplit(s, desired) : fullCoverage(s),
-      level: mode === "split" ? fairLevel(s, desired) : null,
       estimated: est,
     });
   }
   return out;
+}
+
+/**
+ * Radar values in the compatibility view: per recipient group, the stock that
+ * covers it (shared split or everything compatible) as % of its desired stock,
+ * for the period starting `at`. Recorded only: a period without complete stock
+ * gives "no data".
+ */
+export function compatRadarValues(
+  recorded: Record<BloodType, readonly TypePeriod[]>,
+  desired: Record<BloodType, number>,
+  mode: CompatMode,
+  at: Date,
+): RadarValue[] {
+  const [per] = allocatePeriods(recorded, desired, mode, [at, new Date(at.getTime() + 1)]);
+  return BLOOD_TYPES.map((bt) => {
+    const value = per ? Object.values(per.alloc[bt]).reduce((s, v) => s + (v ?? 0), 0) : null;
+    return {
+      bloodType: bt,
+      value,
+      desired: desired[bt],
+      pct: value === null ? null : (100 * value) / desired[bt],
+      isForecast: false,
+      estimated: per?.estimated ?? false,
+    };
+  });
 }
 
 const EPS = 1e-9;

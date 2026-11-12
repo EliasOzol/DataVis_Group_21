@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canGive, donorsFor, fairLevel, fullCoverage, recipientsOf, sharedSplit, spikiness, stabilityOrder } from "./compatibility";
+import { canGive, compatRadarValues, donorsFor, fairLevel, fullCoverage, recipientsOf, sharedSplit, spikiness, stabilityOrder } from "./compatibility";
 import type { BloodType, RecordedDay } from "./types";
 import { BLOOD_TYPES } from "./types";
 
@@ -47,6 +47,27 @@ describe("fullCoverage (double counted)", () => {
   });
 });
 
+describe("compatRadarValues", () => {
+  const at = new Date(Date.UTC(2026, 8, 30));
+  const rec = (stock: number | null) => [{
+    start: at, stock, usage: 0, donations: 0, estimated: false, stockEst: false, usageEst: false, donationsEst: false,
+  }];
+  const recorded = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, rec(10)])) as Record<BloodType, ReturnType<typeof rec>>;
+
+  it("split mode: % of desired per group; full mode: all compatible stock", () => {
+    const split = compatRadarValues(recorded, all(10), "split", at);
+    expect(split.every((v) => Math.abs((v.pct ?? 0) - 100) < 1e-6)).toBe(true);
+    const full = compatRadarValues(recorded, all(10), "full", at);
+    expect(full.find((v) => v.bloodType === "AB+")?.pct).toBeCloseTo(800, 6);
+    expect(full.find((v) => v.bloodType === "O-")?.pct).toBeCloseTo(100, 6);
+  });
+
+  it("gives no data when a type has no stock that period", () => {
+    const gap = { ...recorded, "B-": rec(null) };
+    expect(compatRadarValues(gap, all(10), "split", at).every((v) => v.pct === null)).toBe(true);
+  });
+});
+
 describe("sharedSplit", () => {
   const desired = all(10);
 
@@ -74,6 +95,21 @@ describe("sharedSplit", () => {
     for (const r of BLOOD_TYPES) expect(sum(a[r]) / desired[r]).toBeGreaterThanOrEqual(L - 1e-6);
     expect(sum(a["B-"])).toBeGreaterThan(0);
     expect(a["B-"]["O-"]).toBeGreaterThan(0);
+  });
+
+  it("spreads surplus on evenly: extra O+ lifts all + groups, not only O+", () => {
+    // O+ can give to O+, A+, B+, AB+: own 10 each + 40 surplus -> 20 each (200 %)
+    const a = sharedSplit({ ...all(10), "O+": 50 }, desired);
+    for (const r of ["O+", "A+", "B+", "AB+"] as const) expect(sum(a[r])).toBeCloseTo(20, 6);
+    for (const r of ["O-", "A-", "B-", "AB-"] as const) expect(sum(a[r])).toBeCloseTo(10, 6);
+  });
+
+  it("is as even as the rules allow: only O- stays low when O- is short", () => {
+    const stock = { ...all(20), "O-": 5 };
+    const a = sharedSplit(stock, desired);
+    expect(sum(a["O-"])).toBeCloseTo(5, 6); // O- can only get O-
+    const rest = BLOOD_TYPES.filter((bt) => bt !== "O-").map((r) => sum(a[r]));
+    for (const v of rest) expect(v).toBeCloseTo(rest[0]!, 6); // 140 / 7 = 20 each
   });
 
   it("uses the own type first", () => {

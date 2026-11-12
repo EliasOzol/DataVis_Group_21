@@ -37,7 +37,7 @@ const mid = (x: ScaleTime<number, number>, start: Date, g: Granularity) =>
 
 const LABEL_GAP = 12; // min px between direct labels
 
-interface Row { start: Date; est: boolean; level: number | null; v: number[]; cum: number[] }
+interface Row { start: Date; est: boolean; v: number[]; cum: number[] }
 
 export function CompatibilityRow(p: Props) {
   const allowed = new Set(donorsFor(p.recipient));
@@ -46,7 +46,7 @@ export function CompatibilityRow(p: Props) {
     const v = layers.map((d) => per.alloc[p.recipient][d] ?? 0);
     const cum: number[] = [];
     v.reduce((s, x, i) => (cum[i] = s + x), 0);
-    return { start: per.start, est: per.estimated, level: per.level, v, cum };
+    return { start: per.start, est: per.estimated, v, cum };
   });
   const total = (r: Row) => r.cum.at(-1) ?? 0;
   const yMax = max([p.desired, ...rows.map(total)]) ?? 1;

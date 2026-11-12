@@ -10,7 +10,7 @@ import { DataTable } from "./components/DataTable";
 import { RadarOverview } from "./components/RadarOverview";
 import { TypeRow } from "./components/TypeRow";
 import { CompatibilityRow } from "./components/CompatibilityRow";
-import { allocatePeriods, btColor, stabilityOrder, type CompatMode } from "./compatibility";
+import { allocatePeriods, btColor, compatRadarValues, stabilityOrder, type CompatMode } from "./compatibility";
 import type { BloodType, DemoData, FlowMode, Granularity, RecordedDay, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
@@ -85,10 +85,10 @@ export function App({ data }: { data: DemoData }) {
   const [selected, setSelected] = useState<ReadonlySet<BloodType>>(defaultSel);
 
   const window = range;
-  const compatPeriods = useMemo(() => view !== "compat" ? [] : allocatePeriods(
-    Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, agg[bt].recorded])) as Record<BloodType, TypePeriod[]>,
-    desiredMap, compatMode, range,
-  ), [view, agg, desiredMap, compatMode, range]);
+  const recordedMap = useMemo(
+    () => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, agg[bt].recorded])) as Record<BloodType, TypePeriod[]>, [agg]);
+  const compatPeriods = useMemo(() => view !== "compat" ? [] : allocatePeriods(recordedMap, desiredMap, compatMode, range),
+    [view, recordedMap, desiredMap, compatMode, range]);
   const lastShown = utcDay.offset(range[1], -1);
   const focus = periodStart(lastShown > asOf ? asOf : lastShown, granularity);
 
@@ -118,7 +118,17 @@ export function App({ data }: { data: DemoData }) {
   const chartW = Math.max(320, mainW - 26);
 
   const radarAt = hovered ?? focus;
-  const radar = radarValues(agg, data, radarAt);
+  // In the compatibility view the radar follows the chosen mode (shared split / everything compatible).
+  const radar = view === "compat"
+    ? compatRadarValues(recordedMap, desiredMap, compatMode, radarAt)
+    : radarValues(agg, data, radarAt);
+  const radarProps = view === "compat"
+    ? {
+        title: "Overview: stock that could cover each group, % of desired",
+        basis: compatMode === "split" ? "shared split (each unit once)" : "everything compatible (double counted)",
+        cap: compatMode === "full" ? 400 : undefined,
+      }
+    : {};
   const toggle = (bt: BloodType) =>
     setSelected((s) => { const n = new Set(s); if (n.has(bt)) n.delete(bt); else n.add(bt); return n; });
   const setRh = (sign: "+" | "-" | "all") =>
@@ -169,14 +179,26 @@ export function App({ data }: { data: DemoData }) {
             ))}
           </div>
         </div>
-        <div className="group">
-          <span className="label">Usage &amp; donations</span>
-          <div className="seg">
-            {(["bar", "line"] as const).map((m) => (
-              <button key={m} aria-pressed={flowMode === m} onClick={() => setFlowMode(m)}>{m === "bar" ? "Bars" : "Lines"}</button>
-            ))}
+        {view === "compat" ? (
+          <div className="group">
+            <span className="label">Compatible stock</span>
+            <div className="seg">
+              <button aria-pressed={compatMode === "split"} onClick={() => setCompatMode("split")}
+                title="Every unit counted once, spread so the worst-off group is as high as possible">Spread evenly</button>
+              <button aria-pressed={compatMode === "full"} onClick={() => setCompatMode("full")}
+                title="All stock of every compatible type added up; the same units appear under several groups">All compatible added</button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="group">
+            <span className="label">Usage &amp; donations</span>
+            <div className="seg">
+              {(["bar", "line"] as const).map((m) => (
+                <button key={m} aria-pressed={flowMode === m} onClick={() => setFlowMode(m)}>{m === "bar" ? "Bars" : "Lines"}</button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="group">
           <span className="label">Stock</span>
           <label className="chk" title="Stock line, radar and table count free + quarantined units">
@@ -200,7 +222,7 @@ export function App({ data }: { data: DemoData }) {
 
       <div className="layout">
         <aside className="side">
-          <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} />
+          <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
           <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
             agg={agg} bookings={bookings} history={history} hovered={hovered} />
         </aside>
@@ -235,16 +257,10 @@ export function App({ data }: { data: DemoData }) {
           {shownTypes.length === 0 && <div className="card">No blood types selected. Use the checkboxes or click a type in the overview.</div>}
           {view === "compat" && (
             <div className="card">
-              <div className="rowhead">
-                <h2>Compatibility: stock that could cover each recipient group</h2>
-                <div className="seg">
-                  <button aria-pressed={compatMode === "split"} onClick={() => setCompatMode("split")}>Shared split</button>
-                  <button aria-pressed={compatMode === "full"} onClick={() => setCompatMode("full")}>Everything that could cover it</button>
-                </div>
-              </div>
+              <h2>Compatibility: stock that could cover each recipient group · {compatMode === "split" ? "spread evenly" : "all compatible added"}</h2>
               <p className="sub" style={{ margin: "4px 0 0" }}>
                 {compatMode === "split"
-                  ? "Modelled split: every unit is counted once, so the groups add up to the real total. Shared stock is divided so the worst-off group (in % of its desired stock) is as high as possible; what is left stays with its own type."
+                  ? "Modelled split: every unit is counted once, so the groups add up to the real total. Shared stock is spread as evenly as the compatibility rules allow (in % of each group's desired stock): the lowest group is lifted first, then the next, until all stock is used."
                   : "Shared stock: the same units appear under several groups (O- under all eight). Do not add the charts up."}
                 {" "}For exploration only: it shows possibilities, not instructions, and is not clinical advice. What it shows could still feed into decisions. Recorded stock only (no forecast).
               </p>

@@ -179,7 +179,7 @@ Added 2026-11-12. Prototype on its own branch `compatibility-stacked-view` (not 
 
 - Stability order on the current data (bottom → top): A-, O+, A+, B+, O-, B-, AB+, AB-.
 - One fixed colour per blood type in this view only (placeholder, V7), chosen so touching layers pass the colour-blind check in light and dark mode for this order. If the data changes the order, re-check.
-- First observation: with the shared split, all groups often land on the same % of desired, because O+ and A+ surplus can flow to the groups that are short.
+- Header switch "Compatible stock: Spread evenly | All compatible added" (only in this view). The radar follows it: % of desired per recipient group under the chosen mode. In "All compatible added" the radar scale stops at 400 % (AB+ can be over 4000 %); labels keep the true value.
 
 **Idea** `[TEAM]`: red blood cells can be given across blood types in a fixed way. O- can give to everyone, O+ to every + type, A- to all the A's and AB's, and so on. Instead of one chart per blood type, show the stock that is *available to* each recipient group, as a stacked line (area) chart.
 
@@ -214,7 +214,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 **Two modes** `[PROPOSAL]`, to solve the double counting:
 
 1. **Shared split (default)** `[TEAM idea, 2026-11-12]`. Every unit is counted once. Stock that several groups can use is split between them so that it is spread out as fairly as possible for a worst case where all the blood in house is needed. The eight charts then add up to the real total stock.
-   - Proposed rule for "spread fairly" `[PROPOSAL]`: for each day, find the highest level L such that *every* recipient group can get at least L % of its desired stock at the same time (each unit goes to one compatible group only). Units left over stay with their own type. In short: lift the worst-off group as high as possible.
+   - Proposed rule for "spread fairly" `[PROPOSAL]`, "water filling": for each day, lift all groups together (in % of their desired stock) until one group cannot go higher because its compatible donors are used up. Fix that group, keep lifting the others with the stock that is left, and so on until all stock is used. Each unit goes to one compatible group only. Result: as even as the rules allow, and the lowest group is as high as possible. (The first version only lifted the lowest group and sent leftovers home, which left e.g. O+ at 134 % while AB+ sat at 81 %. Changed 2026-11-12 after Elias asked for an even spread.)
    - Each group's share is measured as % of its desired stock `[ASSUMPTION]`.
    - Simple to compute: 8 groups, so the check can try all 255 combinations of groups. No new library needed.
    - `[OPEN]` Is "lift the worst-off group" what the team means by best results? Alternatives: split in proportion to desired stock, or own type first and then share only the surplus.
