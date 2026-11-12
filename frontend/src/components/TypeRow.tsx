@@ -11,8 +11,9 @@ import { groupedBars, inRange, periodEnd, periodStart } from "../data";
 import type { BloodType, FlowMode, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
 import { TimePanel } from "./TimePanel";
 import { YAxis } from "./YAxis";
+import { ZoomBar, type ZoomProps } from "./ZoomBar";
 
-interface Props {
+interface Props extends ZoomProps {
   id?: string;
   /** briefly highlight after a jump from the radar */
   flash?: boolean;
@@ -63,6 +64,7 @@ export function TypeRow(p: Props) {
         </span>
         <span className="readout">{readout}</span>
       </div>
+      <ZoomBar zoomLabel={p.zoomLabel} onZoomOut={p.onZoomOut} />
 
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}

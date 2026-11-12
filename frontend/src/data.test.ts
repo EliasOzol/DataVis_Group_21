@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateBookingHistory, aggregateBookings, aggregateForecast, aggregateType, groupedBars, parseDate, windowFor, withQuarantine } from "./data";
+import { aggregateBookingHistory, aggregateBookings, aggregateForecast, aggregateType, groupedBars, parseDate, summarize, windowFor, withQuarantine } from "./data";
 import type { TypeData } from "./types";
 
 const day = (date: string, stock: number | null, usage: number, donations: number, est = false,
@@ -21,6 +21,21 @@ const td: TypeData = {
   ],
   forecastWithQuarantine: [{ date: "2026-10-01", mid: 75, lo: 70, hi: 80 }],
 };
+
+describe("summarize", () => {
+  it("gives start/end, low/high, mean and periods below desired, skipping gaps", () => {
+    const d = (s: string, value: number | null) => ({ start: parseDate(s), value });
+    const s = summarize([d("2026-09-01", 80), d("2026-09-02", null), d("2026-09-03", 120), d("2026-09-04", 60)], 100);
+    expect(s.periods).toBe(3);
+    expect(s.first?.value).toBe(80);
+    expect(s.last?.value).toBe(60);
+    expect(s.low?.value).toBe(60);
+    expect(s.high?.start.toISOString().slice(0, 10)).toBe("2026-09-03");
+    expect(s.mean).toBeCloseTo(86.667, 2);
+    expect(s.below).toBe(2);
+    expect(summarize([], 100).mean).toBeNull();
+  });
+});
 
 describe("withQuarantine", () => {
   it("adds quarantine to free stock, keeps missing stock missing, swaps the forecast", () => {

@@ -159,6 +159,38 @@ export function inRange(d: Date, r: TimeRange): boolean {
   return d >= r[0] && d < r[1];
 }
 
+/** Summary of one series of (period, value) points over a selected range. */
+export interface RangeSummary {
+  periods: number;
+  first: { start: Date; value: number } | null;
+  last: { start: Date; value: number } | null;
+  low: { start: Date; value: number } | null;
+  high: { start: Date; value: number } | null;
+  mean: number | null;
+  /** periods where the value is below `desired` */
+  below: number;
+}
+
+/** Start/end, lowest/highest, mean and periods below desired. Null values are skipped. */
+export function summarize(points: readonly { start: Date; value: number | null }[], desired: number): RangeSummary {
+  const pts = points.filter((p): p is { start: Date; value: number } => p.value !== null);
+  let low = pts[0] ?? null;
+  let high = pts[0] ?? null;
+  for (const p of pts) {
+    if (low && p.value < low.value) low = p;
+    if (high && p.value > high.value) high = p;
+  }
+  return {
+    periods: pts.length,
+    first: pts[0] ?? null,
+    last: pts.at(-1) ?? null,
+    low,
+    high,
+    mean: pts.length ? pts.reduce((s, p) => s + p.value, 0) / pts.length : null,
+    below: pts.filter((p) => p.value < desired).length,
+  };
+}
+
 export interface RadarValue {
   bloodType: BloodType;
   value: number | null;

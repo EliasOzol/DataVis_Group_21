@@ -1,14 +1,19 @@
 /**
  * Shared time-axis panel. Every time chart uses it, so all panels share the same
  * x-scale (SPEC V2) and the same interaction: hover a period -> highlighted in
- * every panel, the radar and the table; drag -> select a range for the table.
+ * every panel, the radar and the table; drag -> select a range in THIS panel
+ * (reported on release; the parent zooms the panel and fills the table).
+ * A click without dragging clears it.
  */
-import { axisBottom, scaleUtc, select, type ScaleTime } from "d3";
+import { axisBottom, scaleUtc, select, utcFormat, utcMonday, utcMonth, type ScaleTime } from "d3";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { periodEnd, periodStart } from "../data";
 import type { Granularity, TimeRange } from "../types";
 
-export const MARGIN = { top: 8, right: 64, bottom: 20, left: 44 };
+const WEEK_TICK = utcFormat("%d %b");
+const MONTH_TICK = utcFormat("%b %Y");
+
+export const MARGIN ={ top: 8, right: 64, bottom: 20, left: 44 };
 
 interface Props {
   width: number;
@@ -31,11 +36,25 @@ export function TimePanel(p: Props) {
   const x = scaleUtc().domain(p.window).range([0, innerW]);
   const axisRef = useRef<SVGGElement>(null);
   const [dragFrom, setDragFrom] = useState<Date | null>(null);
+  /** range while dragging; handed to onBrush only on release (the chart may zoom then) */
+  const [dragRange, setDragRange] = useState<TimeRange | null>(null);
+  const shownBrush = dragRange ?? p.brush;
 
   useEffect(() => {
     if (!axisRef.current) return;
+    // Week / month: ticks on period starts only (a zoomed week chart should not show days).
+    const maxTicks = Math.max(2, Math.floor(innerW / 90));
+    const iv = p.granularity === "week" ? utcMonday : p.granularity === "month" ? utcMonth : null;
+    const axis = axisBottom(x).tickSizeOuter(0);
+    if (iv) {
+      const [a, b] = x.domain() as [Date, Date];
+      const step = Math.max(1, Math.ceil(iv.count(a, b) / maxTicks));
+      axis.ticks(iv.every(step) ?? iv).tickFormat((d) => (p.granularity === "week" ? WEEK_TICK : MONTH_TICK)(d as Date));
+    } else {
+      axis.ticks(maxTicks);
+    }
     select(axisRef.current)
-      .call(axisBottom(x).ticks(Math.max(2, Math.floor(innerW / 90))).tickSizeOuter(0))
+      .call(axis)
       .call((g) => g.selectAll(".tick line").attr("y2", 4));
   });
 
@@ -51,8 +70,8 @@ export function TimePanel(p: Props) {
   return (
     <svg width={p.width} height={p.height} role="img" aria-label={p.label} style={{ display: "block" }}>
       <g transform={`translate(${MARGIN.left},${MARGIN.top})`}>
-        {p.brush && (
-          <rect x={x(p.brush[0])} width={Math.max(0, x(p.brush[1]) - x(p.brush[0]))} y={0} height={innerH}
+        {shownBrush && (
+          <rect x={x(shownBrush[0])} width={Math.max(0, x(shownBrush[1]) - x(shownBrush[0]))} y={0} height={innerH}
             fill="var(--brush)" />
         )}
         {hx0 !== null && hx1 !== null && (
@@ -67,9 +86,9 @@ export function TimePanel(p: Props) {
           onPointerMove={(e) => {
             const d = toPeriod(e.clientX, e.currentTarget);
             p.onHover(d);
-            if (dragFrom) {
+            if (dragFrom && dragFrom.getTime() !== d.getTime()) {
               const [a, b] = dragFrom <= d ? [dragFrom, d] : [d, dragFrom];
-              p.onBrush([a, periodEnd(b, p.granularity)]);
+              setDragRange([a, periodEnd(b, p.granularity)]);
             }
           }}
           onPointerLeave={() => p.onHover(null)}
@@ -77,10 +96,11 @@ export function TimePanel(p: Props) {
             e.currentTarget.setPointerCapture(e.pointerId);
             setDragFrom(toPeriod(e.clientX, e.currentTarget));
           }}
-          onPointerUp={(e) => {
-            const d = toPeriod(e.clientX, e.currentTarget);
-            if (dragFrom && dragFrom.getTime() === d.getTime()) p.onBrush(null); // click = clear
+          onPointerUp={() => {
+            // drag = select this range; click without dragging = clear
+            p.onBrush(dragRange);
             setDragFrom(null);
+            setDragRange(null);
           }}
         />
       </g>

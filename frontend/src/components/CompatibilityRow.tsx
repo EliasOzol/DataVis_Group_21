@@ -7,13 +7,14 @@
  * Desired stock of the recipient's own type: dashed line (V5). Recorded only.
  */
 import { area, line, max, scaleLinear, type ScaleTime } from "d3";
-import { periodEnd } from "../data";
+import { inRange, periodEnd } from "../data";
 import { btColor, donorsFor, type AllocatedPeriod, type CompatMode } from "../compatibility";
 import type { BloodType, Granularity, TimeRange } from "../types";
 import { TimePanel } from "./TimePanel";
 import { YAxis } from "./YAxis";
+import { ZoomBar, type ZoomProps } from "./ZoomBar";
 
-interface Props {
+interface Props extends ZoomProps {
   id?: string;
   flash?: boolean;
   recipient: BloodType;
@@ -42,7 +43,7 @@ interface Row { start: Date; est: boolean; v: number[]; cum: number[] }
 export function CompatibilityRow(p: Props) {
   const allowed = new Set(donorsFor(p.recipient));
   const layers = p.order.filter((bt) => allowed.has(bt));
-  const rows: Row[] = p.periods.map((per) => {
+  const rows: Row[] = p.periods.filter((per) => inRange(per.start, p.window)).map((per) => {
     const v = layers.map((d) => per.alloc[p.recipient][d] ?? 0);
     const cum: number[] = [];
     v.reduce((s, x, i) => (cum[i] = s + x), 0);
@@ -69,6 +70,7 @@ export function CompatibilityRow(p: Props) {
         </span>
         <span className="readout">{readout}</span>
       </div>
+      <ZoomBar zoomLabel={p.zoomLabel} onZoomOut={p.onZoomOut} />
 
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}

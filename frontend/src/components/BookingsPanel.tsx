@@ -9,8 +9,9 @@ import { groupedBars, inRange, periodEnd } from "../data";
 import type { BookingHistoryPeriod, BookingPeriod, Granularity, TimeRange } from "../types";
 import { TimePanel } from "./TimePanel";
 import { YAxis } from "./YAxis";
+import { ZoomBar, type ZoomProps } from "./ZoomBar";
 
-interface Props {
+interface Props extends ZoomProps {
   history: BookingHistoryPeriod[];
   demo: BookingPeriod[];
   width: number;
@@ -50,7 +51,9 @@ export function BookingsPanel(p: Props) {
         <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--cancelled)" /></svg>cancelled (Aflyst + Sent aflyst + Udeblevet, unconfirmed)</span>
         <span className="key"><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="var(--booked)" opacity="0.4" filter="url(#blur-soft)" /></svg>future: demo data, blurred</span>
       </div>
-      <TimePanel {...p} height={170} label="Bookings and cancellations, all blood types">
+      <ZoomBar zoomLabel={p.zoomLabel} onZoomOut={p.onZoomOut} />
+      <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
+        hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush} height={170} label="Bookings and cancellations, all blood types">
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;
           const y = scaleLinear().domain([0, yMax * 1.08]).range([h, 0]).nice();

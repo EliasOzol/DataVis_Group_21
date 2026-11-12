@@ -252,7 +252,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 ## 6. Interaction (work in progress)
 
 - **Agreed** `[TEAM]`: switch time window (day / week / month); select blood types by checkboxes; highlight part of a graph to get exact numbers in a table; switch between bar and line views; click a blood type in the radar overview for its detail view.
-- **General principles to respect** `[PROPOSAL]`: act on the chart where possible; immediate feedback; a way back to the default view; highlighting a day in one panel highlights it in the others.
+- **General principles to respect** `[PROPOSAL]`: act on the chart where possible; immediate feedback; a way back to the default view; hovering a day in one panel highlights it in the others. A dragged range stays on its own chart (zoom + numbers for that type) `[TEAM, 2026-11-12]`.
 - Anything else is not agreed.
 
 ---
@@ -318,7 +318,8 @@ Branch: `ai-generated-first-view` (not on main) `[TEAM]`. Run: `python Backend/d
 - Header checkbox "Include quarantine": the stock line, radar, table and demo forecast count free + quarantined stock instead of free only `[TEAM, 2026-11-12]`. Off by default.
 - One DMI-style window per selected blood type: stock line + desired dashed line + blurred demo forecast, with grouped usage/donations bars in the lower band (own axis on the right). Bars or lines.
 - Bookings chart for all types, at the top of the page `[TEAM]`: real history as grouped bars (booked | cancelled), then blurred demo bookings for future days.
-- Linked interaction: hover a period → highlighted in every panel, the radar and the table. Drag → range selection → table shows exact numbers.
+- Linked interaction: hover a period → highlighted in every panel, the radar and the table.
+- Drag on one chart → only that chart is highlighted and zooms in to the selected range; the Numbers card shows a summary for that blood type only (stock start → end, lowest / highest, average % of desired, periods below desired, used / donated / net, demo forecast at the end) plus its rows. Works the same on the bookings chart and the compatibility charts. Click the chart or "Show full window" to go back `[TEAM, 2026-11-12]`.
 - Controls: day / week / month, a two-knob time-window slider (drag both ends to choose any range, e.g. 2023–2026 or 2024–2025; click a year label to show that year) `[TEAM]`, bars / lines, blood-type checkboxes, Rh+ / Rh− / All, reset.
 - Data: `Backend/demo_data.py` writes `frontend/public/demo-data.json` (static file). FastAPI is not set up yet.
 

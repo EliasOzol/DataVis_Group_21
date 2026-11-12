@@ -10,6 +10,7 @@ import { DataTable } from "./components/DataTable";
 import { RadarOverview } from "./components/RadarOverview";
 import { TypeRow } from "./components/TypeRow";
 import { CompatibilityRow } from "./components/CompatibilityRow";
+import { SelectionNumbers, type Selection } from "./components/SelectionNumbers";
 import { allocatePeriods, btColor, compatRadarValues, stabilityOrder, type CompatMode } from "./compatibility";
 import type { BloodType, DemoData, FlowMode, Granularity, RecordedDay, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
@@ -33,7 +34,9 @@ export function App({ data }: { data: DemoData }) {
   const [granularity, setGranularity] = useState<Granularity>("day");
   const [flowMode, setFlowMode] = useState<FlowMode>("bar");
   const [hovered, setHovered] = useState<Date | null>(null);
-  const [brush, setBrush] = useState<TimeRange | null>(null);
+  /** range dragged on ONE chart: only that chart zooms, the table shows only that type [TEAM, 2026-11-12] */
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const clearSelection = () => setSelection(null);
   /** stock line = free (default) or free + quarantined [TEAM, 2026-11-12] */
   const [inclQuarantine, setInclQuarantine] = useState(false);
   /** per blood type (weather reports) or compatibility (SPEC 4.5, own branch) */
@@ -134,19 +137,34 @@ export function App({ data }: { data: DemoData }) {
   const setRh = (sign: "+" | "-" | "all") =>
     setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
   const reset = () => {
-    setSelected(defaultSel); setBrush(null); setGranularity("day"); setFlowMode("bar"); setRange(defaultRange);
+    setSelected(defaultSel); setSelection(null); setGranularity("day"); setFlowMode("bar"); setRange(defaultRange);
     setInclQuarantine(false); setCompatMode("split");
   };
 
   const shownTypes = BLOOD_TYPES.filter((bt) => selected.has(bt));
   const fmt = PERIOD_FMT[granularity];
-  const tableRange: TimeRange = brush ?? (hovered
+  const tableRange: TimeRange = hovered
     ? [hovered, periodEnd(hovered, granularity)]
-    : [focus, periodEnd(focus, granularity)]);
-  const rangeLabel = brush
-    ? `${fmt(brush[0])} → ${fmt(new Date(brush[1].getTime() - 1))}`
-    : hovered ? fmt(hovered) : `${fmt(focus)}${focus.getTime() === periodStart(asOf, granularity).getTime() ? " (latest)" : ""}`;
-  const shared = { width: chartW, window, granularity, asOf, hovered, brush, onHover: setHovered, onBrush: setBrush };
+    : [focus, periodEnd(focus, granularity)];
+  const rangeText = (r: TimeRange) => `${fmt(r[0])} → ${fmt(new Date(r[1].getTime() - 1))}`;
+  const rangeLabel = hovered ? fmt(hovered) : `${fmt(focus)}${focus.getTime() === periodStart(asOf, granularity).getTime() ? " (latest)" : ""}`;
+  const base = { width: chartW, granularity, asOf, hovered, onHover: setHovered, brush: null };
+  /**
+   * Props for one chart. A drag selects a range on that chart only: it zooms in
+   * (its own window) and the table shows that type. Click / "Show full window" clears.
+   */
+  type ChartKey = { chart: "type" | "compat"; bt: BloodType } | { chart: "bookings" };
+  const keyOf = (k: ChartKey) => (k.chart === "bookings" ? "bookings" : `${k.chart}-${k.bt}`);
+  const panel = (k: ChartKey) => {
+    const zoom = selection !== null && keyOf(selection) === keyOf(k) ? selection.range : null;
+    return {
+      ...base,
+      window: zoom ?? window,
+      onBrush: (r: TimeRange | null) => setSelection(r ? { ...k, range: r } : null),
+      zoomLabel: zoom ? rangeText(zoom) : undefined,
+      onZoomOut: clearSelection,
+    };
+  };
 
   return (
     <div className="app">
@@ -165,15 +183,15 @@ export function App({ data }: { data: DemoData }) {
         <div className="group">
           <span className="label">View</span>
           <div className="seg">
-            <button aria-pressed={view === "type"} onClick={() => setView("type")}>Per blood type</button>
-            <button aria-pressed={view === "compat"} onClick={() => setView("compat")}>Compatibility</button>
+            <button aria-pressed={view === "type"} onClick={() => { setView("type"); setSelection(null); }}>Per blood type</button>
+            <button aria-pressed={view === "compat"} onClick={() => { setView("compat"); setSelection(null); }}>Compatibility</button>
           </div>
         </div>
         <div className="group">
           <span className="label">Period</span>
           <div className="seg">
             {(["day", "week", "month"] as const).map((g) => (
-              <button key={g} aria-pressed={granularity === g} onClick={() => { setGranularity(g); setBrush(null); setHovered(null); }}>
+              <button key={g} aria-pressed={granularity === g} onClick={() => { setGranularity(g); setSelection(null); setHovered(null); }}>
                 {g[0]!.toUpperCase() + g.slice(1)}
               </button>
             ))}
@@ -223,14 +241,20 @@ export function App({ data }: { data: DemoData }) {
       <div className="layout">
         <aside className="side">
           <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
-          <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
-            agg={agg} bookings={bookings} history={history} hovered={hovered} />
+          {selection ? (
+            <SelectionNumbers selection={selection} rangeLabel={rangeText(selection.range)} granularity={granularity}
+              agg={agg} compatPeriods={compatPeriods} compatMode={compatMode} order={order}
+              history={history} bookings={bookings} hovered={hovered} />
+          ) : (
+            <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
+              agg={agg} bookings={bookings} history={history} hovered={hovered} />
+          )}
         </aside>
 
         <main className="main" ref={mainRef}>
           <div className="sticky-stack">
           <YearSlider start={start} end={end} value={range}
-            onChange={(r) => { setRange(r); setBrush(null); }} onReset={() => setRange(defaultRange)} />
+            onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
           {view === "compat" ? (
           <div className="legend card" style={{ padding: "8px 12px" }}>
             <span className="key" style={{ color: "var(--ink-2)" }}>layers, bottom → top (most stable first):</span>
@@ -252,7 +276,7 @@ export function App({ data }: { data: DemoData }) {
           </div>
 
 
-          <BookingsPanel history={history} demo={bookings} {...shared} />
+          <BookingsPanel history={history} demo={bookings} {...panel({ chart: "bookings" })} />
 
           {shownTypes.length === 0 && <div className="card">No blood types selected. Use the checkboxes or click a type in the overview.</div>}
           {view === "compat" && (
@@ -269,11 +293,11 @@ export function App({ data }: { data: DemoData }) {
           {view === "compat"
             ? shownTypes.map((bt) => (
                 <CompatibilityRow key={bt} id={`report-${bt}`} flash={flash === bt} recipient={bt} order={order}
-                  periods={compatPeriods} mode={compatMode} desired={agg[bt].desired} {...shared} />
+                  periods={compatPeriods} mode={compatMode} desired={agg[bt].desired} {...panel({ chart: "compat", bt })} />
               ))
             : shownTypes.map((bt) => (
                 <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired} recorded={agg[bt].recorded}
-                  forecast={agg[bt].forecast} flowMode={flowMode} {...shared} />
+                  forecast={agg[bt].forecast} flowMode={flowMode} {...panel({ chart: "type", bt })} />
               ))}
         </main>
       </div>
