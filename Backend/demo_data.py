@@ -55,6 +55,9 @@ def load_recorded(seed: int = RANDOM_SEED) -> pd.DataFrame:
         "stock": _load_counts(STOCK_PATH, "DATO", "BLODTYPE", "ANTAL_FRIT_LAGER", rng),
         "usage": _load_counts(USAGE_PATH, "DATO", "DONOR_BLODTYPE", "TRANSFUSIONER", rng),
         "donations": _load_counts(DONATIONS_PATH, "Dato", "Blodtype", "n_tapninger", rng),
+        # own random stream, so adding it does not change the "<5" draws above
+        "quarantine": _load_counts(STOCK_PATH, "DATO", "BLODTYPE", "ANTAL_KARANTAENE_LAGER",
+                                   np.random.default_rng(seed + 3)),
     }
     frames = [
         p.rename(columns={"value": name, "estimated": f"{name}_est"}).set_index(["date", "blood_type"])
@@ -182,20 +185,24 @@ def build(seed: int = RANDOM_SEED) -> dict[str, object]:
     for bt in BLOOD_TYPES:
         sub = rec[rec["blood_type"] == bt]
         stock_series = sub.set_index("date")["stock"].astype(float)
+        # free + quarantined, for the "include quarantine" checkbox [TEAM, 2026-11-12]
+        with_q_series = stock_series + sub.set_index("date")["quarantine"].astype(float).fillna(0)
         types[bt] = {
             "desired": desired[bt],
             "recorded": [
                 {
                     "date": d.strftime("%Y-%m-%d"),
                     "stock": _none_if_nan(s), "stockEst": bool(se),
+                    "quarantine": _none_if_nan(q), "quarantineEst": bool(qe),
                     "usage": _none_if_nan(u), "usageEst": bool(ue),
                     "donations": _none_if_nan(n), "donationsEst": bool(ne),
                 }
-                for d, s, se, u, ue, n, ne in zip(
-                    sub["date"], sub["stock"], sub["stock_est"], sub["usage"],
-                    sub["usage_est"], sub["donations"], sub["donations_est"])
+                for d, s, se, q, qe, u, ue, n, ne in zip(
+                    sub["date"], sub["stock"], sub["stock_est"], sub["quarantine"], sub["quarantine_est"],
+                    sub["usage"], sub["usage_est"], sub["donations"], sub["donations_est"])
             ],
             "forecast": [p.__dict__ for p in stock_baseline(stock_series, as_of)],
+            "forecastWithQuarantine": [p.__dict__ for p in stock_baseline(with_q_series, as_of)],
         }
     return {
         "asOf": as_of.strftime("%Y-%m-%d"),

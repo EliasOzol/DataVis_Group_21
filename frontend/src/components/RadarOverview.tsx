@@ -1,16 +1,21 @@
 /**
  * Radar overview: stock as % of desired stock, one common scale (SPEC 4.1b risk).
  * Follows the hovered period from any time panel (linked view). Click a type to
- * show/hide its detail row. Below desired: ▼ marker + text + colour (V6).
+ * jump to its detail row; double-click to show/hide the row (keyboard: Enter / Space).
+ * Hidden types get a dashed, lighter label. Below desired: ▼ marker + text + colour (V6).
  */
 import { lineRadial, curveLinearClosed } from "d3";
+import { useEffect, useRef } from "react";
 import type { RadarValue } from "../data";
 import type { BloodType } from "../types";
 
 interface Props {
   values: RadarValue[];
   selected: ReadonlySet<BloodType>;
+  /** double-click: show / hide the type's report */
   onToggle: (bt: BloodType) => void;
+  /** single click: show the type (if hidden) and jump to its report */
+  onOpen: (bt: BloodType) => void;
   periodLabel: string;
 }
 
@@ -18,7 +23,20 @@ const SIZE = 340;
 const R = 108;
 const RINGS = [50, 100, 150];
 
-export function RadarOverview({ values, selected, onToggle, periodLabel }: Props) {
+/** A single click waits this long, so a double-click can cancel it (no jump before a show/hide). */
+const DOUBLE_CLICK_MS = 250;
+
+export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel }: Props) {
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (pending.current) clearTimeout(pending.current); }, []);
+  const click = (bt: BloodType) => {
+    if (pending.current) clearTimeout(pending.current);
+    pending.current = setTimeout(() => { pending.current = null; onOpen(bt); }, DOUBLE_CLICK_MS);
+  };
+  const doubleClick = (bt: BloodType) => {
+    if (pending.current) { clearTimeout(pending.current); pending.current = null; }
+    onToggle(bt);
+  };
   const maxPct = Math.max(150, ...values.map((v) => v.pct ?? 0));
   const r = (pct: number) => (Math.min(pct, maxPct) / maxPct) * R;
   const n = values.length;
@@ -37,7 +55,7 @@ export function RadarOverview({ values, selected, onToggle, periodLabel }: Props
     <div className="card">
       <h2>Overview: stock as % of desired</h2>
       <p className="sub">
-        {periodLabel} · {isForecast ? "forecast (demo baseline)" : "recorded"} · click a type to open its weather report
+        {periodLabel} · {isForecast ? "forecast (demo baseline)" : "recorded"} · click a type to open its weather report · double-click to show / hide it
       </p>
       <svg width="100%" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="Radar overview of stock as percent of desired">
         <g transform={`translate(${SIZE / 2},${SIZE / 2})`}>
@@ -62,23 +80,36 @@ export function RadarOverview({ values, selected, onToggle, periodLabel }: Props
             const lx = Math.cos(a) * (R + 30);
             const ly = Math.sin(a) * (R + 30);
             const on = selected.has(v.bloodType);
+            const pctText = v.pct === null ? "no data" : `${Math.round(v.pct)} % of desired`;
+            const tx = lx;
             return (
-              <g key={v.bloodType} style={{ cursor: "pointer" }} onClick={() => onToggle(v.bloodType)}
-                role="button" aria-pressed={on} aria-label={`${v.bloodType}: ${v.pct === null ? "no data" : `${Math.round(v.pct)} % of desired`}`}>
-                {below ? (
-                  <path d="M-6,-4 L6,-4 L0,6 Z" transform={`translate(${Math.cos(a) * pr},${Math.sin(a) * pr})`}
-                    fill="var(--below)" stroke="var(--surface)" strokeWidth={1.5} />
-                ) : (
-                  <circle cx={Math.cos(a) * pr} cy={Math.sin(a) * pr} r={4} fill="var(--stock)" stroke="var(--surface)" strokeWidth={1.5} />
-                )}
-                <rect x={lx - 34} y={ly - 17} width={68} height={34} rx={6}
-                  fill={on ? "var(--hover)" : "transparent"} stroke={on ? "var(--ink-2)" : "transparent"} />
-                <text x={lx} y={ly - 3} textAnchor="middle" style={{ fill: "var(--ink)", fontSize: 13, fontWeight: on ? 700 : 500 }}>
-                  {v.bloodType}{below ? " ▼" : ""}
-                </text>
-                <text x={lx} y={ly + 11} textAnchor="middle" style={{ fill: below ? "var(--below)" : "var(--ink-2)" }}>
-                  {v.pct === null ? "no data" : `${Math.round(v.pct)} %${v.estimated ? " ~" : ""}`}
-                </text>
+              <g key={v.bloodType}>
+                <g style={{ cursor: "pointer", userSelect: "none" }}
+                  onClick={() => click(v.bloodType)} onDoubleClick={() => doubleClick(v.bloodType)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") onOpen(v.bloodType);
+                    if (e.key === " ") { e.preventDefault(); onToggle(v.bloodType); }
+                  }}
+                  tabIndex={0} role="button" aria-pressed={on}
+                  aria-label={`${v.bloodType}: ${pctText}. ${on ? "Shown" : "Hidden"}. Click to open its weather report, double-click to ${on ? "hide" : "show"} it`}>
+                  <title>{`Click: open ${v.bloodType} · double-click: ${on ? "hide" : "show"} ${v.bloodType}`}</title>
+                  {below ? (
+                    <path d="M-6,-4 L6,-4 L0,6 Z" transform={`translate(${Math.cos(a) * pr},${Math.sin(a) * pr})`}
+                      fill="var(--below)" stroke="var(--surface)" strokeWidth={1.5} />
+                  ) : (
+                    <circle cx={Math.cos(a) * pr} cy={Math.sin(a) * pr} r={4} fill="var(--stock)" stroke="var(--surface)" strokeWidth={1.5} />
+                  )}
+                  <rect x={lx - 34} y={ly - 17} width={68} height={34} rx={6}
+                    fill={on ? "var(--hover)" : "transparent"} stroke={on ? "var(--ink-2)" : "var(--grid)"}
+                    strokeDasharray={on ? undefined : "2 2"} />
+                  <text x={tx} y={ly - 3} textAnchor="middle"
+                    style={{ fill: on ? "var(--ink)" : "var(--muted)", fontSize: 13, fontWeight: on ? 700 : 500 }}>
+                    {v.bloodType}{below ? " ▼" : ""}
+                  </text>
+                  <text x={tx} y={ly + 11} textAnchor="middle" style={{ fill: below ? "var(--below)" : "var(--ink-2)" }}>
+                    {v.pct === null ? "no data" : `${Math.round(v.pct)} %${v.estimated ? " ~" : ""}`}
+                  </text>
+                </g>
               </g>
             );
           })}

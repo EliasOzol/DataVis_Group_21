@@ -2,7 +2,7 @@ import { utcDay, utcFormat } from "d3";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   aggregateBookingHistory, aggregateBookings, aggregateForecast, aggregateType, dataStart, parseDate,
-  periodEnd, periodStart, radarValues, windowFor,
+  periodEnd, periodStart, radarValues, windowFor, withQuarantine,
 } from "./data";
 import { YearSlider } from "./components/YearSlider";
 import { BookingsPanel } from "./components/BookingsPanel";
@@ -32,16 +32,18 @@ export function App({ data }: { data: DemoData }) {
   const [flowMode, setFlowMode] = useState<FlowMode>("bar");
   const [hovered, setHovered] = useState<Date | null>(null);
   const [brush, setBrush] = useState<TimeRange | null>(null);
+  /** stock line = free (default) or free + quarantined [TEAM, 2026-11-12] */
+  const [inclQuarantine, setInclQuarantine] = useState(false);
 
   const agg = useMemo(() => {
     const out = {} as Record<BloodType, ReturnType<typeof build>>;
     function build(bt: BloodType) {
-      const td = data.types[bt];
+      const td = inclQuarantine ? withQuarantine(data.types[bt]) : data.types[bt];
       return { desired: td.desired, recorded: aggregateType(td, granularity), forecast: aggregateForecast(td, granularity) };
     }
     for (const bt of BLOOD_TYPES) out[bt] = build(bt);
     return out;
-  }, [data, granularity]);
+  }, [data, granularity, inclQuarantine]);
   const bookings = useMemo(() => aggregateBookings(data.bookingsDemo, granularity), [data, granularity]);
   const history = useMemo(() => aggregateBookingHistory(data.bookingsHistory, granularity), [data, granularity]);
   const start = useMemo(() => dataStart(data), [data]);
@@ -106,7 +108,10 @@ export function App({ data }: { data: DemoData }) {
     setSelected((s) => { const n = new Set(s); if (n.has(bt)) n.delete(bt); else n.add(bt); return n; });
   const setRh = (sign: "+" | "-" | "all") =>
     setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
-  const reset = () => { setSelected(defaultSel); setBrush(null); setGranularity("day"); setFlowMode("bar"); setRange(defaultRange); };
+  const reset = () => {
+    setSelected(defaultSel); setBrush(null); setGranularity("day"); setFlowMode("bar"); setRange(defaultRange);
+    setInclQuarantine(false);
+  };
 
   const shownTypes = BLOOD_TYPES.filter((bt) => selected.has(bt));
   const fmt = PERIOD_FMT[granularity];
@@ -151,6 +156,13 @@ export function App({ data }: { data: DemoData }) {
           </div>
         </div>
         <div className="group">
+          <span className="label">Stock</span>
+          <label className="chk" title="Stock line, radar and table count free + quarantined units">
+            <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
+            Include quarantine
+          </label>
+        </div>
+        <div className="group">
           <span className="label">Blood types</span>
           {BLOOD_TYPES.map((bt) => (
             <label key={bt} className="chk">
@@ -166,7 +178,7 @@ export function App({ data }: { data: DemoData }) {
 
       <div className="layout">
         <aside className="side">
-          <RadarOverview values={radar} selected={selected} onToggle={openReport} periodLabel={fmt(radarAt)} />
+          <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} />
           <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
             agg={agg} bookings={bookings} history={history} hovered={hovered} />
         </aside>
@@ -176,7 +188,7 @@ export function App({ data }: { data: DemoData }) {
           <YearSlider start={start} end={end} value={range}
             onChange={(r) => { setRange(r); setBrush(null); }} onReset={() => setRange(defaultRange)} />
           <div className="legend card" style={{ padding: "8px 12px" }}>
-            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock (free, recorded)</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock ({inclQuarantine ? "free + quarantine" : "free"}, recorded)</span>
             <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast + range (demo baseline)</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired stock</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used (transfusions), right axis</span>

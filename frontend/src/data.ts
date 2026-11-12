@@ -55,6 +55,22 @@ function groupBy<T>(items: readonly T[], key: (t: T) => number): Map<number, T[]
   return m;
 }
 
+/**
+ * Stock counted as free + quarantined (header checkbox, SPEC 4.2 / 4.4).
+ * A day without free stock stays missing; missing quarantine counts as 0.
+ */
+export function withQuarantine(td: TypeData): TypeData {
+  return {
+    ...td,
+    recorded: td.recorded.map((r) => ({
+      ...r,
+      stock: r.stock === null ? null : r.stock + (r.quarantine ?? 0),
+      stockEst: r.stock !== null && (r.stockEst || r.quarantineEst),
+    })),
+    forecast: td.forecastWithQuarantine,
+  };
+}
+
 /** Flows (usage, donations) are summed; stock is the last reported value. */
 export function aggregateType(td: TypeData, g: Granularity): TypePeriod[] {
   const groups = groupBy(td.recorded, (r) => periodStart(parseDate(r.date), g).getTime());

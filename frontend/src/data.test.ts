@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { aggregateBookingHistory, aggregateBookings, aggregateForecast, aggregateType, groupedBars, parseDate, windowFor } from "./data";
+import { aggregateBookingHistory, aggregateBookings, aggregateForecast, aggregateType, groupedBars, parseDate, windowFor, withQuarantine } from "./data";
 import type { TypeData } from "./types";
 
-const day = (date: string, stock: number | null, usage: number, donations: number, est = false) => ({
-  date, stock, stockEst: est, usage, usageEst: false, donations, donationsEst: false,
+const day = (date: string, stock: number | null, usage: number, donations: number, est = false,
+  quarantine: number | null = null, quarantineEst = false) => ({
+  date, stock, stockEst: est, quarantine, quarantineEst, usage, usageEst: false, donations, donationsEst: false,
 });
 
 // Synthetic sample (SPEC rule 4). 2026-09-28 is a Monday.
@@ -18,7 +19,23 @@ const td: TypeData = {
     { date: "2026-10-01", mid: 60, lo: 55, hi: 65 },
     { date: "2026-10-05", mid: 70, lo: 60, hi: 80 },
   ],
+  forecastWithQuarantine: [{ date: "2026-10-01", mid: 75, lo: 70, hi: 80 }],
 };
+
+describe("withQuarantine", () => {
+  it("adds quarantine to free stock, keeps missing stock missing, swaps the forecast", () => {
+    const q: TypeData = {
+      ...td,
+      recorded: [day("2026-09-28", 50, 5, 10, false, 8), day("2026-09-29", 55, 6, 11, false, null),
+        day("2026-09-30", null, 7, 12, false, 4), day("2026-10-01", 40, 1, 1, false, 3, true)],
+    };
+    const out = withQuarantine(q);
+    expect(out.recorded.map((r) => r.stock)).toEqual([58, 55, null, 43]);
+    expect(out.recorded.map((r) => r.stockEst)).toEqual([false, false, false, true]);
+    expect(out.forecast).toBe(q.forecastWithQuarantine);
+    expect(out.recorded[0]?.usage).toBe(5); // flows unchanged
+  });
+});
 
 describe("aggregateType", () => {
   it("keeps daily values at day granularity", () => {

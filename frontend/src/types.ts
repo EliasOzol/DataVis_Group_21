@@ -7,6 +7,9 @@ export interface RecordedDay {
   date: string;
   stock: number | null;
   stockEst: boolean;
+  /** quarantined stock (ANTAL_KARANTAENE_LAGER) */
+  quarantine: number | null;
+  quarantineEst: boolean;
   usage: number | null;
   usageEst: boolean;
   donations: number | null;
@@ -23,7 +26,10 @@ export interface ForecastPoint {
 export interface TypeData {
   desired: number;
   recorded: RecordedDay[];
+  /** demo baseline on free stock */
   forecast: ForecastPoint[];
+  /** same demo baseline, on free + quarantined stock */
+  forecastWithQuarantine: ForecastPoint[];
 }
 
 export interface BookingDemo {

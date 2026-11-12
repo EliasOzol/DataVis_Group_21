@@ -154,7 +154,7 @@ Raw files live in `Backend/Raw data/` and are committed to the team's git reposi
 ### 4.2 Ideas, not decided `[IDEA]`
 
 - A view that shows all blood types in one window, maybe a multiview (one small chart per blood type).
-- Quarantined stock: a blurred line, or a checkbox to count it in or out of the stock line. Quarantine is not considered in the first version.
+- Quarantined stock: a checkbox to count it in or out of the stock line `[TEAM, 2026-11-12: chosen, in the layout test, see 9.2]`. The blurred-line variant was not chosen (blur is reserved for uncertainty, V5).
 - Highlight a sudden drop (in usage, see open question 10), with a colour, highlight or warning symbol. Marked MAYBE by the team.
 - A warning for expected stock below desired stock: the area below the desired-stock line and above the stock line is coloured red to show missing stock. Not defined further. It could be added later because it is important.
 
@@ -172,6 +172,62 @@ Raw files live in `Backend/Raw data/` and are committed to the team's git reposi
 
 - Which stock number the line shows (free, free + reserved, including quarantine) is the team's choice: `[OPEN]`.
 - Desired stock is dashed and the forecast is a blurred dashed line. Check in a prototype that the two are not confused.
+
+### 4.5 Blood group compatibility view (stacked line chart) `[IDEA]`
+
+Added 2026-11-12. Not built. It goes on its own branch (not `ai-generated-first-view`, not main) and is only started when Elias gives the go-ahead `[TEAM]`.
+
+**Idea** `[TEAM]`: red blood cells can be given across blood types in a fixed way. O- can give to everyone, O+ to every + type, A- to all the A's and AB's, and so on. Instead of one chart per blood type, show the stock that is *available to* each recipient group, as a stacked line (area) chart.
+
+**Purpose** `[TEAM, 2026-11-12]`: exploration (task "Explore", 2.3). It lets the user explore how the whole stock in house could cover each group, including a worst case where all of it is needed. It is not clinical advice. The view should say so, and also say that what it shows could feed into decisions.
+
+**Compatibility rules** (standard ABO/RhD rules for red cells). The team stated O-, O+ and A-; the rest is filled in by an AI from the standard rules `[ASSUMPTION, to be checked by the team]`:
+
+| Donor | Can give to |
+|---|---|
+| O- | everyone (O-, O+, A-, A+, B-, B+, AB-, AB+) |
+| O+ | O+, A+, B+, AB+ |
+| A- | A-, A+, AB-, AB+ |
+| A+ | A+, AB+ |
+| B- | B-, B+, AB-, AB+ |
+| B+ | B+, AB+ |
+| AB- | AB-, AB+ |
+| AB+ | AB+ only |
+
+Read the other way (who a recipient can receive from): O- receives from 1 type, AB+ from all 8.
+
+**The chart** `[PROPOSAL]`:
+
+- One chart per recipient group, chosen with the existing blood-type checkboxes. x = time (shared axis, V2), y = units, starting at 0 (V1).
+- Each layer is the stock of one compatible donor type.
+- **Layer order** `[TEAM, 2026-11-12]`: the most stable blood types at the bottom, the spikiest at the top. Then sudden spikes only move the top edge and do not shake the layers above them, which would be misleading.
+  - Working definition of "stable" `[PROPOSAL]` (see open question 10): spread of the day-to-day change in stock compared with the mean stock (coefficient of variation of the daily change). Low = stable = lower in the stack.
+  - The order is computed once over all the data and kept fixed `[PROPOSAL]`, so layers do not jump when the user moves the time window.
+- Desired stock of the recipient's own type as the dashed line (V5).
+- Layers are told apart by colour *and* by a direct label at the right end of each layer (V6).
+- Forecast part (if shown) blurred, like the other views (V3).
+
+**Two modes** `[PROPOSAL]`, to solve the double counting:
+
+1. **Shared split (default)** `[TEAM idea, 2026-11-12]`. Every unit is counted once. Stock that several groups can use is split between them so that it is spread out as fairly as possible for a worst case where all the blood in house is needed. The eight charts then add up to the real total stock.
+   - Proposed rule for "spread fairly" `[PROPOSAL]`: for each day, find the highest level L such that *every* recipient group can get at least L % of its desired stock at the same time (each unit goes to one compatible group only). Units left over stay with their own type. In short: lift the worst-off group as high as possible.
+   - Each group's share is measured as % of its desired stock `[ASSUMPTION]`.
+   - Simple to compute: 8 groups, so the check can try all 255 combinations of groups. No new library needed.
+   - `[OPEN]` Is "lift the worst-off group" what the team means by best results? Alternatives: split in proportion to desired stock, or own type first and then share only the surplus.
+2. **Everything that could cover it (double counted).** Each chart shows all compatible stock, so the same O- unit appears in all eight charts. It answers "if only this group needed blood, how much could cover it?". It must have a clear label: "shared stock: the same units appear under several groups. Do not add the charts up."
+
+**Design risks** `[PROPOSAL]`:
+
+- **The split is a model, not a fact.** The shared split is one possible way to divide stock, computed by the tool. Label it like that ("modelled split") so it is not read as how the stock is really used.
+- **Stacked layers are hard to read.** Only the bottom layer sits on a common baseline. The upper layers are read from a moving baseline, which is weaker than V1 wants. The stable-at-the-bottom order helps. Exact numbers still come from the table.
+- **Not clinical advice (rule 14).** The view is for exploration. It must not read as "give O- to this patient". In practice the own type is preferred and O- is kept for emergencies. A short note on the view says that it shows possibilities, not instructions, and that it could feed into decisions.
+**Other ways to show compatibility: Claude's ideas, to revisit later** (none agreed) `[PROPOSAL]`:
+
+1. **Compatibility matrix** (8 × 8, donor × recipient). A filled cell means "can give". The cell can be coloured by the donor's % of desired stock. A compact reference, good next to the radar.
+2. **Compatibility cube / lattice.** The rules form a cube: O- at the bottom, AB+ at the top, an arrow from each type to the types it can give to (adding A, B or + moves you up). Each node shows % of desired stock. Shows at a glance that a low O- affects everyone.
+3. **Small multiples of the stacked chart.** All eight recipient groups side by side with the same y axis. Easy to compare; uses more space.
+4. **Linked highlight in the existing views.** Hover a blood type in the radar → its compatible donors (or recipients) light up in the radar and the detail windows. Cheap, reuses what exists.
+5. **Own type vs. compatible stock, two lines.** Per recipient: one line for own-type stock and one for all compatible stock. Both on a common baseline (no stacking), so it is easier to read than the stack.
 
 ---
 
@@ -254,12 +310,37 @@ Everything in this section is a `[PROPOSAL]` drafted with an AI on 2026-11-11, t
 
 Branch: `ai-generated-first-view` (not on main) `[TEAM]`. Run: `python Backend/demo_data.py` then `npm run dev` in `frontend/` (see `frontend/README.md`).
 
-- Radar overview (% of desired, ▼ for below desired). It follows the period you hover in any chart. Click a type to jump to its weather report `[TEAM]`.
+- Radar overview (% of desired, ▼ for below desired). It follows the period you hover in any chart. Click a type (name or point) to jump to its weather report; double-click it to show / hide that type `[TEAM, 2026-11-12]`. Hidden types have a lighter, dashed label.
+- Header checkbox "Include quarantine": the stock line, radar, table and demo forecast count free + quarantined stock instead of free only `[TEAM, 2026-11-12]`. Off by default.
 - One DMI-style window per selected blood type: stock line + desired dashed line + blurred demo forecast, with grouped usage/donations bars in the lower band (own axis on the right). Bars or lines.
 - Bookings chart for all types, at the top of the page `[TEAM]`: real history as grouped bars (booked | cancelled), then blurred demo bookings for future days.
 - Linked interaction: hover a period → highlighted in every panel, the radar and the table. Drag → range selection → table shows exact numbers.
 - Controls: day / week / month, a two-knob time-window slider (drag both ends to choose any range, e.g. 2023–2026 or 2024–2025; click a year label to show that year) `[TEAM]`, bars / lines, blood-type checkboxes, Rh+ / Rh− / All, reset.
 - Data: `Backend/demo_data.py` writes `frontend/public/demo-data.json` (static file). FastAPI is not set up yet.
+
+### 9.2a How to start the demo on your own PC
+
+First time only (needs Python and Node.js installed):
+
+```sh
+# from the project folder
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install pandas   # Windows; on Mac: .venv/bin/python
+cd frontend
+npm install
+cd ..
+```
+
+Every time:
+
+```sh
+cd Backend
+../.venv/Scripts/python.exe demo_data.py   # makes frontend/public/demo-data.json
+cd ../frontend
+npm run dev                                # leave this window open
+```
+
+Open http://localhost:5173 in the browser. Stop the server with Ctrl+C in that window. Run `demo_data.py` again when the raw data changes. To see another branch, run `git checkout <branch>` first, then the same steps.
 
 ### 9.3 Scope for iteration 1 `[PROPOSAL]`
 
@@ -278,7 +359,8 @@ Branch: `ai-generated-first-view` (not on main) `[TEAM]`. Run: `python Backend/d
 | Could | Compare periods (this week vs same week last year) for "Explore" | not started |
 | Could | Warning area where forecast stock is below desired (4.2 idea) | not started |
 | Could | Sudden-drop highlight (4.2, MAYBE) | not started |
-| Not now | Real forecast model, quarantine stock, per-type bookings | later |
+| Could | Quarantine stock in or out of the stock line (checkbox) | in layout test |
+| Not now | Real forecast model, per-type bookings | later |
 
 ### 9.4 Suggested week `[PROPOSAL]`
 
@@ -348,9 +430,10 @@ CONTEXT
   checkboxes for blood type and +/-; a table that shows exact numbers for a
   highlighted part of a graph; switching between bar and line views; a radar
   chart overview where clicking a blood type opens its detail ("weather
-  report"), with types below the recommended value marked. Stable stock is
-  more important than hitting the recommended amount. Quarantine is not in
-  the first version. A highlight for sudden drops is only a MAYBE.
+  report") and double-clicking shows/hides it, with types below the
+  recommended value marked. Stable stock is more important than hitting the
+  recommended amount. Quarantine: a checkbox counts it in or out of the
+  stock line (off by default). A highlight for sudden drops is only a MAYBE.
 
 RULES
 1. Do not invent columns, meanings, numbers, client requirements or
@@ -390,4 +473,5 @@ RULES
 7. UI language and palette (team decision).
 8. SABINA QUESTION: is it okay to be only in english or danish necessary?
 9. Is "Explore" (trends, comparing weeks/months/years) in the first version, now that view switching is in the design?
-10. What does "stable stock" mean (for example small day-to-day change, no sudden drops, staying within a range)? And is the sudden-drop highlight about usage or about stock?
+10. What does "stable stock" mean (for example small day-to-day change, no sudden drops, staying within a range)? And is the sudden-drop highlight about usage or about stock? (4.5 uses a working definition for the layer order.)
+11. Compatibility view (4.5): what does "best results" mean for the shared split (lift the worst-off group, in proportion to desired stock, or own type first)?
