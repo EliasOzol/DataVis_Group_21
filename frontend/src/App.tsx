@@ -9,7 +9,9 @@ import { BookingsPanel } from "./components/BookingsPanel";
 import { DataTable } from "./components/DataTable";
 import { RadarOverview } from "./components/RadarOverview";
 import { TypeRow } from "./components/TypeRow";
-import type { BloodType, DemoData, FlowMode, Granularity, TimeRange } from "./types";
+import { CompatibilityRow } from "./components/CompatibilityRow";
+import { allocatePeriods, btColor, stabilityOrder, type CompatMode } from "./compatibility";
+import type { BloodType, DemoData, FlowMode, Granularity, RecordedDay, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
@@ -34,6 +36,9 @@ export function App({ data }: { data: DemoData }) {
   const [brush, setBrush] = useState<TimeRange | null>(null);
   /** stock line = free (default) or free + quarantined [TEAM, 2026-11-12] */
   const [inclQuarantine, setInclQuarantine] = useState(false);
+  /** per blood type (weather reports) or compatibility (SPEC 4.5, own branch) */
+  const [view, setView] = useState<"type" | "compat">("type");
+  const [compatMode, setCompatMode] = useState<CompatMode>("split");
 
   const agg = useMemo(() => {
     const out = {} as Record<BloodType, ReturnType<typeof build>>;
@@ -44,6 +49,12 @@ export function App({ data }: { data: DemoData }) {
     for (const bt of BLOOD_TYPES) out[bt] = build(bt);
     return out;
   }, [data, granularity, inclQuarantine]);
+  // Layer order, fixed: computed once over all recorded daily free stock (SPEC 4.5).
+  const order = useMemo(() => stabilityOrder(
+    Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, data.types[bt].recorded])) as Record<BloodType, RecordedDay[]>,
+  ), [data]);
+  const desiredMap = useMemo(
+    () => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, data.types[bt].desired])) as Record<BloodType, number>, [data]);
   const bookings = useMemo(() => aggregateBookings(data.bookingsDemo, granularity), [data, granularity]);
   const history = useMemo(() => aggregateBookingHistory(data.bookingsHistory, granularity), [data, granularity]);
   const start = useMemo(() => dataStart(data), [data]);
@@ -74,6 +85,10 @@ export function App({ data }: { data: DemoData }) {
   const [selected, setSelected] = useState<ReadonlySet<BloodType>>(defaultSel);
 
   const window = range;
+  const compatPeriods = useMemo(() => view !== "compat" ? [] : allocatePeriods(
+    Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, agg[bt].recorded])) as Record<BloodType, TypePeriod[]>,
+    desiredMap, compatMode, range,
+  ), [view, agg, desiredMap, compatMode, range]);
   const lastShown = utcDay.offset(range[1], -1);
   const focus = periodStart(lastShown > asOf ? asOf : lastShown, granularity);
 
@@ -110,7 +125,7 @@ export function App({ data }: { data: DemoData }) {
     setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
   const reset = () => {
     setSelected(defaultSel); setBrush(null); setGranularity("day"); setFlowMode("bar"); setRange(defaultRange);
-    setInclQuarantine(false);
+    setInclQuarantine(false); setCompatMode("split");
   };
 
   const shownTypes = BLOOD_TYPES.filter((bt) => selected.has(bt));
@@ -137,6 +152,13 @@ export function App({ data }: { data: DemoData }) {
         <h1>Blood stock report</h1>
         <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
         <span className="badge" title={Object.values(data.notes).join("\n")}>AI first view · forecast &amp; future bookings are DEMO</span>
+        <div className="group">
+          <span className="label">View</span>
+          <div className="seg">
+            <button aria-pressed={view === "type"} onClick={() => setView("type")}>Per blood type</button>
+            <button aria-pressed={view === "compat"} onClick={() => setView("compat")}>Compatibility</button>
+          </div>
+        </div>
         <div className="group">
           <span className="label">Period</span>
           <div className="seg">
@@ -187,6 +209,15 @@ export function App({ data }: { data: DemoData }) {
           <div className="sticky-stack">
           <YearSlider start={start} end={end} value={range}
             onChange={(r) => { setRange(r); setBrush(null); }} onReset={() => setRange(defaultRange)} />
+          {view === "compat" ? (
+          <div className="legend card" style={{ padding: "8px 12px" }}>
+            <span className="key" style={{ color: "var(--ink-2)" }}>layers, bottom → top (most stable first):</span>
+            {order.map((bt) => (
+              <span key={bt} className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={btColor(bt)} /></svg>{bt}</span>
+            ))}
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth="1.4" /></svg>desired stock of the group's own type</span>
+          </div>
+          ) : (
           <div className="legend card" style={{ padding: "8px 12px" }}>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock ({inclQuarantine ? "free + quarantine" : "free"}, recorded)</span>
             <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast + range (demo baseline)</span>
@@ -195,16 +226,39 @@ export function App({ data }: { data: DemoData }) {
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated, right axis</span>
             <span className="key">vertical line = last recorded day</span>
           </div>
+          )}
           </div>
 
 
           <BookingsPanel history={history} demo={bookings} {...shared} />
 
           {shownTypes.length === 0 && <div className="card">No blood types selected. Use the checkboxes or click a type in the overview.</div>}
-          {shownTypes.map((bt) => (
-            <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired} recorded={agg[bt].recorded}
-              forecast={agg[bt].forecast} flowMode={flowMode} {...shared} />
-          ))}
+          {view === "compat" && (
+            <div className="card">
+              <div className="rowhead">
+                <h2>Compatibility: stock that could cover each recipient group</h2>
+                <div className="seg">
+                  <button aria-pressed={compatMode === "split"} onClick={() => setCompatMode("split")}>Shared split</button>
+                  <button aria-pressed={compatMode === "full"} onClick={() => setCompatMode("full")}>Everything that could cover it</button>
+                </div>
+              </div>
+              <p className="sub" style={{ margin: "4px 0 0" }}>
+                {compatMode === "split"
+                  ? "Modelled split: every unit is counted once, so the groups add up to the real total. Shared stock is divided so the worst-off group (in % of its desired stock) is as high as possible; what is left stays with its own type."
+                  : "Shared stock: the same units appear under several groups (O- under all eight). Do not add the charts up."}
+                {" "}For exploration only: it shows possibilities, not instructions, and is not clinical advice. What it shows could still feed into decisions. Recorded stock only (no forecast).
+              </p>
+            </div>
+          )}
+          {view === "compat"
+            ? shownTypes.map((bt) => (
+                <CompatibilityRow key={bt} id={`report-${bt}`} flash={flash === bt} recipient={bt} order={order}
+                  periods={compatPeriods} mode={compatMode} desired={agg[bt].desired} {...shared} />
+              ))
+            : shownTypes.map((bt) => (
+                <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired} recorded={agg[bt].recorded}
+                  forecast={agg[bt].forecast} flowMode={flowMode} {...shared} />
+              ))}
         </main>
       </div>
     </div>

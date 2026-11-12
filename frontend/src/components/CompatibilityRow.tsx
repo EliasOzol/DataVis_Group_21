@@ -1,0 +1,131 @@
+/**
+ * Compatibility view, one recipient group (SPEC 4.5): stacked areas of the stock
+ * that could cover this group, one layer per compatible donor type.
+ * Layer order is fixed for all charts: most stable type at the bottom, spikiest
+ * on top, so spikes only move the top edge [TEAM, 2026-11-12].
+ * Identity: colour + direct label at the right end of each layer (V6).
+ * Desired stock of the recipient's own type: dashed line (V5). Recorded only.
+ */
+import { area, line, max, scaleLinear, type ScaleTime } from "d3";
+import { periodEnd } from "../data";
+import { btColor, donorsFor, type AllocatedPeriod, type CompatMode } from "../compatibility";
+import type { BloodType, Granularity, TimeRange } from "../types";
+import { TimePanel } from "./TimePanel";
+import { YAxis } from "./YAxis";
+
+interface Props {
+  id?: string;
+  flash?: boolean;
+  recipient: BloodType;
+  /** all types, most stable first */
+  order: readonly BloodType[];
+  periods: readonly AllocatedPeriod[];
+  mode: CompatMode;
+  desired: number;
+  width: number;
+  window: TimeRange;
+  granularity: Granularity;
+  asOf: Date;
+  hovered: Date | null;
+  brush: TimeRange | null;
+  onHover: (d: Date | null) => void;
+  onBrush: (r: TimeRange | null) => void;
+}
+
+const mid = (x: ScaleTime<number, number>, start: Date, g: Granularity) =>
+  (x(start) + x(periodEnd(start, g))) / 2;
+
+const LABEL_GAP = 12; // min px between direct labels
+
+interface Row { start: Date; est: boolean; level: number | null; v: number[]; cum: number[] }
+
+export function CompatibilityRow(p: Props) {
+  const allowed = new Set(donorsFor(p.recipient));
+  const layers = p.order.filter((bt) => allowed.has(bt));
+  const rows: Row[] = p.periods.map((per) => {
+    const v = layers.map((d) => per.alloc[p.recipient][d] ?? 0);
+    const cum: number[] = [];
+    v.reduce((s, x, i) => (cum[i] = s + x), 0);
+    return { start: per.start, est: per.estimated, level: per.level, v, cum };
+  });
+  const total = (r: Row) => r.cum.at(-1) ?? 0;
+  const yMax = max([p.desired, ...rows.map(total)]) ?? 1;
+  const hov = p.hovered ? rows.find((r) => r.start.getTime() === p.hovered!.getTime()) : undefined;
+  const lastRow = rows.at(-1);
+  const shown = hov ?? lastRow;
+  const pct = (n: number) => `${Math.round((100 * n) / p.desired)} %`;
+
+  const readout = shown
+    ? `${hov ? "" : "latest · "}${layers.map((bt, i) => `${bt} ${Math.round(shown.v[i] ?? 0)}`).join(" · ")}` +
+      ` · total ${Math.round(total(shown))}${shown.est ? "~" : ""} (${pct(total(shown))} of desired ${p.desired})`
+    : "no complete stock data in this window";
+
+  return (
+    <div className={`card report${p.flash ? " flash" : ""}`} id={p.id}>
+      <div className="rowhead">
+        <span>
+          <span className="bt">{p.recipient}</span>{" "}
+          <span className="readout">can receive from {layers.length === 8 ? "all 8 types" : layers.join(", ")}</span>
+        </span>
+        <span className="readout">{readout}</span>
+      </div>
+
+      <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
+        hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
+        height={230} label={`${p.recipient}: stock that could cover this group, stacked by donor type`}>
+        {(x, h) => {
+          const x1 = x.range()[1] ?? 0;
+          const y = scaleLinear().domain([0, yMax * 1.08]).range([h, 0]).nice();
+          const px = (r: Row) => mid(x, r.start, p.granularity);
+          const yDes = y(p.desired);
+
+          // direct labels at the last period: centre of each layer, pushed apart
+          const labels = lastRow
+            ? layers.map((bt, i) => {
+                const top = lastRow.cum[i] ?? 0;
+                const bottom = top - (lastRow.v[i] ?? 0);
+                return { bt, i, y: y((top + bottom) / 2), size: lastRow.v[i] ?? 0 };
+              }).filter((l) => l.size > 0)
+            : [];
+          labels.sort((a, b) => b.y - a.y); // bottom first
+          for (let k = 1; k < labels.length; k++) {
+            const prev = labels[k - 1]!;
+            const cur = labels[k]!;
+            if (prev.y - cur.y < LABEL_GAP) cur.y = prev.y - LABEL_GAP;
+          }
+          const lastX = lastRow ? px(lastRow) : 0;
+
+          return (
+            <>
+              <YAxis y={y} width={x1} />
+              {layers.map((bt, i) => {
+                const a = area<Row>().x(px).y0((r) => y((r.cum[i] ?? 0) - (r.v[i] ?? 0))).y1((r) => y(r.cum[i] ?? 0));
+                return <path key={bt} d={a(rows) ?? ""} fill={btColor(bt)} opacity={0.85} />;
+              })}
+              {/* 2px surface gap between stacked layers */}
+              {layers.map((bt, i) => (
+                <path key={`gap-${bt}`} fill="none" stroke="var(--surface)" strokeWidth={1.5}
+                  d={line<Row>().x(px).y((r) => y(r.cum[i] ?? 0))(rows) ?? ""} />
+              ))}
+              {/* desired stock of the recipient's own type: dashed, only use of dashes (V5) */}
+              <line x1={0} x2={x1} y1={yDes} y2={yDes} stroke="var(--surface)" strokeWidth={4} />
+              <line x1={0} x2={x1} y1={yDes} y2={yDes} stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth={1.4} />
+              <text x={4} y={yDes - 5} style={{ fill: "var(--ink-2)" }}>desired {p.recipient} {p.desired}</text>
+              {hov && (
+                <line x1={px(hov)} x2={px(hov)} y1={0} y2={h} stroke="var(--ink-2)" strokeWidth={1} />
+              )}
+              {labels.map((l) => (
+                <g key={`lab-${l.bt}`}>
+                  <line x1={lastX} x2={x1 + 4} y1={y(((lastRow?.cum[l.i] ?? 0) * 2 - (lastRow?.v[l.i] ?? 0)) / 2)} y2={l.y}
+                    stroke="var(--axis)" />
+                  <rect x={x1 + 6} y={l.y - 4} width={8} height={8} rx={2} fill={btColor(l.bt)} />
+                  <text x={x1 + 17} y={l.y + 4} style={{ fill: "var(--ink)" }}>{l.bt}</text>
+                </g>
+              ))}
+            </>
+          );
+        }}
+      </TimePanel>
+    </div>
+  );
+}

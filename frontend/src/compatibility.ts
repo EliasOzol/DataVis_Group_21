@@ -1,0 +1,237 @@
+/**
+ * Red-cell compatibility (SPEC 4.5) and the two ways of dividing stock over
+ * recipient groups. Pure functions, no state.
+ *
+ * Rule: a donor can give to a recipient when the recipient has every antigen
+ * (A, B, RhD) the donor has. O- has none (gives to all), AB+ has all (gets from all).
+ */
+import type { BloodType, RecordedDay, TypePeriod } from "./types";
+import { BLOOD_TYPES } from "./types";
+
+function antigens(bt: BloodType): { a: boolean; b: boolean; d: boolean } {
+  const abo = bt.slice(0, -1);
+  return { a: abo.includes("A"), b: abo.includes("B"), d: bt.endsWith("+") };
+}
+
+/** CSS colour token of a blood type in the compatibility view (theme.css). */
+export function btColor(bt: BloodType): string {
+  return `var(--bt-${bt.slice(0, -1)}${bt.endsWith("+") ? "pos" : "neg"})`;
+}
+
+export function canGive(donor: BloodType, recipient: BloodType): boolean {
+  const g = antigens(donor);
+  const r = antigens(recipient);
+  return (!g.a || r.a) && (!g.b || r.b) && (!g.d || r.d);
+}
+
+/** Donor types that can give to `recipient` (always includes the recipient itself). */
+export function donorsFor(recipient: BloodType): BloodType[] {
+  return BLOOD_TYPES.filter((d) => canGive(d, recipient));
+}
+
+/** Recipient types that `donor` can give to. */
+export function recipientsOf(donor: BloodType): BloodType[] {
+  return BLOOD_TYPES.filter((r) => canGive(donor, r));
+}
+
+/**
+ * Spikiness of a stock series: standard deviation of the day-to-day change
+ * divided by the mean stock (coefficient of variation of the daily change).
+ * Lower = more stable. Working definition, SPEC 4.5 / open question 10.
+ */
+export function spikiness(days: readonly RecordedDay[]): number {
+  const vals = days.map((d) => d.stock);
+  const changes: number[] = [];
+  for (let i = 1; i < vals.length; i++) {
+    const a = vals[i - 1];
+    const b = vals[i];
+    if (a != null && b != null) changes.push(b - a);
+  }
+  const stocks = vals.filter((v): v is number => v != null);
+  if (changes.length < 2 || stocks.length === 0) return Infinity;
+  const mean = stocks.reduce((s, v) => s + v, 0) / stocks.length;
+  if (mean <= 0) return Infinity;
+  const m = changes.reduce((s, v) => s + v, 0) / changes.length;
+  const sd = Math.sqrt(changes.reduce((s, v) => s + (v - m) ** 2, 0) / (changes.length - 1));
+  return sd / mean;
+}
+
+/** All blood types, most stable first (= bottom of every stack). Ties keep BLOOD_TYPES order. */
+export function stabilityOrder(series: Record<BloodType, readonly RecordedDay[]>): BloodType[] {
+  const score = new Map(BLOOD_TYPES.map((bt) => [bt, spikiness(series[bt])]));
+  return [...BLOOD_TYPES].sort((a, b) => (score.get(a) ?? 0) - (score.get(b) ?? 0));
+}
+
+/** units[recipient][donor]: the part of the donor's stock shown under that recipient. */
+export type Allocation = Record<BloodType, Partial<Record<BloodType, number>>>;
+
+function emptyAllocation(): Allocation {
+  return Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, {}])) as Allocation;
+}
+
+/** Mode "everything that could cover it": every compatible donor's full stock (double counted). */
+export function fullCoverage(stock: Record<BloodType, number>): Allocation {
+  const out = emptyAllocation();
+  for (const r of BLOOD_TYPES) for (const d of donorsFor(r)) out[r][d] = stock[d];
+  return out;
+}
+
+/**
+ * Highest level L (as a fraction of desired stock) that EVERY recipient group can
+ * reach at the same time, each unit going to one compatible group only.
+ * By the supply-demand theorem (Gale/Hall) this is the minimum over all groups S
+ * of recipients of: stock of donors that can give to someone in S / desired of S.
+ * 8 types -> 255 groups, cheap.
+ */
+export function fairLevel(stock: Record<BloodType, number>, desired: Record<BloodType, number>): number {
+  let best = Infinity;
+  const n = BLOOD_TYPES.length;
+  for (let mask = 1; mask < 1 << n; mask++) {
+    const group = BLOOD_TYPES.filter((_, i) => mask & (1 << i));
+    const need = group.reduce((s, r) => s + desired[r], 0);
+    if (need <= 0) continue;
+    const supply = BLOOD_TYPES.filter((d) => group.some((r) => canGive(d, r)))
+      .reduce((s, d) => s + Math.max(0, stock[d]), 0);
+    best = Math.min(best, supply / need);
+  }
+  return best === Infinity ? 0 : best;
+}
+
+/**
+ * Mode "shared split": every unit counted once (the 8 groups add up to the real
+ * total). Lifts the worst-off group as high as possible (fairLevel), then gives
+ * whatever is left back to the donor's own type [PROPOSAL, SPEC 4.5, OPEN q.11].
+ *
+ * Steps:
+ * 1. Target per recipient = L x desired.
+ * 2. Own type first. This never makes the target unreachable: anyone who can use
+ *    a unit of type X can also use every unit that X itself can receive.
+ * 3. The rest of each target from other compatible donors, by max flow. Donors
+ *    that can serve the fewest groups are tried first, so O- is used last.
+ * 4. Leftover stock stays with its own type.
+ */
+export function sharedSplit(stock: Record<BloodType, number>, desired: Record<BloodType, number>): Allocation {
+  const L = fairLevel(stock, desired);
+  const out = emptyAllocation();
+  const left = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, Math.max(0, stock[bt])])) as Record<BloodType, number>;
+  const need = {} as Record<BloodType, number>;
+  for (const r of BLOOD_TYPES) {
+    const own = Math.min(left[r], L * desired[r]);
+    out[r][r] = own;
+    left[r] -= own;
+    need[r] = L * desired[r] - own;
+  }
+  const flow = maxFlow(left, need);
+  for (const [d, r, f] of flow) {
+    out[r][d] = (out[r][d] ?? 0) + f;
+    left[d] -= f;
+  }
+  for (const d of BLOOD_TYPES) out[d][d] = (out[d][d] ?? 0) + Math.max(0, left[d]);
+  return out;
+}
+
+export type CompatMode = "split" | "full";
+
+export interface AllocatedPeriod {
+  start: Date;
+  alloc: Allocation;
+  /** fair level as a fraction of desired (split mode only) */
+  level: number | null;
+  /** any of the 8 stock values in this period came from a hidden "<5" */
+  estimated: boolean;
+}
+
+/**
+ * Allocation per period, for periods starting in `window` where all 8 types have
+ * a stock value (otherwise the period is left out and the chart shows a gap).
+ */
+export function allocatePeriods(
+  recorded: Record<BloodType, readonly TypePeriod[]>,
+  desired: Record<BloodType, number>,
+  mode: CompatMode,
+  window: readonly [Date, Date],
+): AllocatedPeriod[] {
+  const byStart = new Map<number, { stock: Partial<Record<BloodType, number>>; est: boolean }>();
+  for (const bt of BLOOD_TYPES) {
+    for (const p of recorded[bt]) {
+      if (p.start < window[0] || p.start >= window[1] || p.stock === null) continue;
+      const k = p.start.getTime();
+      const e = byStart.get(k) ?? { stock: {}, est: false };
+      e.stock[bt] = p.stock;
+      e.est = e.est || p.stockEst;
+      byStart.set(k, e);
+    }
+  }
+  const out: AllocatedPeriod[] = [];
+  for (const [k, { stock, est }] of [...byStart.entries()].sort((a, b) => a[0] - b[0])) {
+    if (!BLOOD_TYPES.every((bt) => stock[bt] !== undefined)) continue;
+    const s = stock as Record<BloodType, number>;
+    out.push({
+      start: new Date(k),
+      alloc: mode === "split" ? sharedSplit(s, desired) : fullCoverage(s),
+      level: mode === "split" ? fairLevel(s, desired) : null,
+      estimated: est,
+    });
+  }
+  return out;
+}
+
+const EPS = 1e-9;
+
+/**
+ * Edmonds-Karp on source -> donor -> recipient -> sink (8 + 8 nodes).
+ * Returns positive flows as [donor, recipient, units].
+ */
+function maxFlow(supply: Record<BloodType, number>, demand: Record<BloodType, number>):
+  [BloodType, BloodType, number][] {
+  const n = BLOOD_TYPES.length;
+  const S = 2 * n;
+  const T = 2 * n + 1;
+  const size = 2 * n + 2;
+  const cap = Array.from({ length: size }, () => new Array<number>(size).fill(0));
+  const adj = Array.from({ length: size }, () => [] as number[]);
+  const link = (a: number, b: number, c: number) => {
+    cap[a]![b] = c;
+    adj[a]!.push(b);
+    adj[b]!.push(a);
+  };
+  // most specific donors first: fewer possible recipients -> tried earlier
+  const donorOrder = BLOOD_TYPES.map((_, i) => i)
+    .sort((a, b) => recipientsOf(BLOOD_TYPES[b]!).length - recipientsOf(BLOOD_TYPES[a]!).length);
+  for (const i of donorOrder) link(S, i, supply[BLOOD_TYPES[i]!]);
+  BLOOD_TYPES.forEach((r, j) => link(n + j, T, Math.max(0, demand[r])));
+  for (const i of donorOrder) {
+    BLOOD_TYPES.forEach((r, j) => {
+      if (i !== j && canGive(BLOOD_TYPES[i]!, r)) link(i, n + j, Infinity);
+    });
+  }
+  const orig = cap.map((row) => [...row]);
+  for (;;) {
+    const prev = new Array<number>(size).fill(-1);
+    prev[S] = S;
+    const queue = [S];
+    while (queue.length && prev[T] === -1) {
+      const u = queue.shift()!;
+      for (const v of adj[u]!) {
+        if (prev[v] === -1 && cap[u]![v]! > EPS) { prev[v] = u; queue.push(v); }
+      }
+    }
+    if (prev[T] === -1) break;
+    let push = Infinity;
+    for (let v = T; v !== S; v = prev[v]!) push = Math.min(push, cap[prev[v]!]![v]!);
+    for (let v = T; v !== S; v = prev[v]!) {
+      cap[prev[v]!]![v]! -= push;
+      cap[v]![prev[v]!]! += push;
+    }
+  }
+  const out: [BloodType, BloodType, number][] = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const o = orig[i]![n + j]!;
+      if (o === 0) continue;
+      const used = o === Infinity ? cap[n + j]![i]! : o - cap[i]![n + j]!;
+      if (used > EPS) out.push([BLOOD_TYPES[i]!, BLOOD_TYPES[j]!, used]);
+    }
+  }
+  return out;
+}

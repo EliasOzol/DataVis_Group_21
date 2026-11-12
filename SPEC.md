@@ -175,7 +175,11 @@ Raw files live in `Backend/Raw data/` and are committed to the team's git reposi
 
 ### 4.5 Blood group compatibility view (stacked line chart) `[IDEA]`
 
-Added 2026-11-12. Not built. It goes on its own branch (not `ai-generated-first-view`, not main) and is only started when Elias gives the go-ahead `[TEAM]`.
+Added 2026-11-12. Prototype on its own branch `compatibility-stacked-view` (not main) `[TEAM, go-ahead 2026-11-12]`. Header switch "View: Per blood type | Compatibility"; the blood-type selection picks the recipient groups. Code: `frontend/src/compatibility.ts` (rules, stability order, shared split) and `components/CompatibilityRow.tsx`.
+
+- Stability order on the current data (bottom → top): A-, O+, A+, B+, O-, B-, AB+, AB-.
+- One fixed colour per blood type in this view only (placeholder, V7), chosen so touching layers pass the colour-blind check in light and dark mode for this order. If the data changes the order, re-check.
+- First observation: with the shared split, all groups often land on the same % of desired, because O+ and A+ surplus can flow to the groups that are short.
 
 **Idea** `[TEAM]`: red blood cells can be given across blood types in a fixed way. O- can give to everyone, O+ to every + type, A- to all the A's and AB's, and so on. Instead of one chart per blood type, show the stock that is *available to* each recipient group, as a stacked line (area) chart.
 

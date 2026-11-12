@@ -24,6 +24,19 @@
   --brush: rgba(42, 120, 214, 0.12);
   --demo-bg: #fff4d6;
   --demo-ink: #6b4b00;
+  /* Compatibility view (SPEC 4.5): one fixed colour per blood type (colour follows the
+     entity). Assigned so that every layer pair that touches in any recipient's stack
+     passes the dataviz validator (CVD >= 8, normal >= 15) in light AND dark, given the
+     stability order A-, O+, A+, B+, O-, B-, AB+, AB- (bottom -> top). If the data
+     changes that order, re-run the check. Layers also carry direct labels (V6). */
+  --bt-Aneg: #e34948;
+  --bt-Opos: #2a78d6;
+  --bt-Apos: #eda100;
+  --bt-Bpos: #e87ba4;
+  --bt-Oneg: #008300;
+  --bt-Bneg: #6250d6;
+  --bt-ABpos: #eb6834;
+  --bt-ABneg: #1baf7a;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -46,6 +59,14 @@
     --brush: rgba(57, 135, 229, 0.18);
     --demo-bg: #3a2e10;
     --demo-ink: #fad98a;
+    --bt-Aneg: #e66767;
+    --bt-Opos: #3987e5;
+    --bt-Apos: #c98500;
+    --bt-Bpos: #d55181;
+    --bt-Oneg: #008300;
+    --bt-Bneg: #9085e9;
+    --bt-ABpos: #d95926;
+    --bt-ABneg: #199e70;
   }
 }
 
