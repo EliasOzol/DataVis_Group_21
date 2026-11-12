@@ -233,6 +233,23 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 4. **Linked highlight in the existing views.** Hover a blood type in the radar → its compatible donors (or recipients) light up in the radar and the detail windows. Cheap, reuses what exists.
 5. **Own type vs. compatible stock, two lines.** Per recipient: one line for own-type stock and one for all compatible stock. Both on a common baseline (no stacking), so it is easier to read than the stack.
 
+### 4.6 To do and ideas from Elias, 2026-11-12 (written down, not built)
+
+**Changes to what exists** `[TEAM]`:
+
+1. **Zoomed chart must show every date.** After dragging a range, the zoomed chart labels only some periods on the x axis, so you cannot tell exactly which area you selected. When zoomed, every period in the range gets its own label (every day / week / month). If there are too many to fit, `[OPEN]` how to handle it (for example tilt the labels, or show day number with the month once).
+2. **Numbers card: values only.** The card for a dragged range has too much descriptive text. Show only the values: short labels ("Start → end", "Low", "High", "Avg % desired", "Below desired", "Used", "Donated", "Net") and the numbers. No explanation sentences. The help text ("Selected on that chart only…", "~ = estimated") moves to a tooltip or a single "?" icon `[PROPOSAL]`.
+
+**New ideas for "Explore"** (task 2.3, "later but very necessary") `[IDEA]`:
+
+3. **Radial line chart to compare periods.** Time goes around the circle (one turn = one year, or one month, or one week), and each period is its own line: for example one line per year with the months around the circle, or one line per week with the weekdays around. Lines that overlap show a repeating pattern; lines that split show a difference. Use it for stock, usage, donations and cancellations.
+   - Design risks `[PROPOSAL]`: values far out on the circle look bigger than they are (area grows faster than radius), and exact values are hard to read. Start the radius at 0 (V1) and keep the numbers table next to it. Alternative to try alongside: the same lines on an ordinary straight time axis ("seasonal overlay"), which is easier to read exactly.
+   - Few lines: the data has three years, so at most three lines per "one turn = one year" chart.
+4. **Seasons (winter, spring, summer, autumn) as a variable.** Group the data by season to see if cancellations, no-shows, usage or donations follow a seasonal pattern. Could be a filter or colour in the radial chart, or a small chart per season.
+   - `[OPEN]` Which season definition: meteorological (Dec–Feb = winter, Mar–May = spring, Jun–Aug = summer, Sep–Nov = autumn) is the simple choice `[PROPOSAL]`.
+   - `[OPEN]` Other calendar variables to consider: holidays (Christmas, Easter, summer holiday), weekday.
+   - Honesty note `[PROPOSAL]`: three years = only three of each season, so a "pattern" can be chance. Show it as something to look into, not as a result. Cancellations come from `Booking.csv` (all blood types together, status meanings still unconfirmed, 3.1), and its data starts in 2024, so only two to three of each season there.
+
 ---
 
 ## 5. Visual rules (pending review, one by one)
@@ -361,7 +378,10 @@ Open http://localhost:5173 in the browser. Stop the server with Ctrl+C in that w
 | Should | UI language decided (Danish or English) | `[OPEN]` |
 | Should | Brushing a range also zooms the time axis (focus + context) | not started |
 | Should | FastAPI backend instead of the static JSON file | not started |
-| Could | Compare periods (this week vs same week last year) for "Explore" | not started |
+| Should | Zoomed chart labels every date in the selected range (4.6.1) | not started |
+| Should | Numbers card for a dragged range: values only, no description text (4.6.2) | not started |
+| Could | Compare periods (this week vs same week last year) for "Explore", e.g. a radial line chart (4.6.3) | not started |
+| Could | Seasons (and maybe holidays) as a variable for cancellation / usage patterns (4.6.4) | not started |
 | Could | Warning area where forecast stock is below desired (4.2 idea) | not started |
 | Could | Sudden-drop highlight (4.2, MAYBE) | not started |
 | Could | Quarantine stock in or out of the stock line (checkbox) | in layout test |
@@ -480,3 +500,5 @@ RULES
 9. Is "Explore" (trends, comparing weeks/months/years) in the first version, now that view switching is in the design?
 10. What does "stable stock" mean (for example small day-to-day change, no sudden drops, staying within a range)? And is the sudden-drop highlight about usage or about stock? (4.5 uses a working definition for the layer order.)
 11. Compatibility view (4.5): what does "best results" mean for the shared split (lift the worst-off group, in proportion to desired stock, or own type first)?
+12. Zoomed axis (4.6.1): when a zoomed range has too many periods to label each one, how should the labels look?
+13. Seasons (4.6.4): which season definition, and should holidays be included?
