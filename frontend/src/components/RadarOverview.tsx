@@ -23,6 +23,8 @@ interface Props {
   basis?: string;
   /** largest % the scale shows; bigger values sit on the rim, their label keeps the true % */
   cap?: number;
+  /** replaces the click instructions in the subtitle (Explore: click picks the type for the charts) */
+  hint?: string;
 }
 
 const SIZE = 340;
@@ -32,7 +34,7 @@ const RING_STEPS = [50, 100, 150, 200, 300, 400];
 /** A single click waits this long, so a double-click can cancel it (no jump before a show/hide). */
 const DOUBLE_CLICK_MS = 250;
 
-export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel, title, basis, cap = Infinity }: Props) {
+export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel, title, basis, cap = Infinity, hint }: Props) {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (pending.current) clearTimeout(pending.current); }, []);
   const click = (bt: BloodType) => {
@@ -64,7 +66,7 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
       <h2>{title ?? "Overview: stock as % of desired"}</h2>
       <p className="sub">
         {periodLabel} · {basis ?? (isForecast ? "forecast (demo baseline)" : "recorded")}
-        {clipped ? ` · scale stops at ${maxPct} %, labels show the true value` : ""} · click a type to open its weather report · double-click to show / hide it
+        {clipped ? ` · scale stops at ${maxPct} %, labels show the true value` : ""} · {hint ?? "click a type to open its weather report · double-click to show / hide it"}
       </p>
       <svg width="100%" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="Radar overview of stock as percent of desired">
         <g transform={`translate(${SIZE / 2},${SIZE / 2})`}>

@@ -55,6 +55,7 @@ export function App({ data }: { data: DemoData }) {
   /** Explore view (4.6.3 / 4.6.4): circular line charts; which cycle, which blood type */
   const [cycle, setCycle] = useState<Cycle>("year");
   const [exploreType, setExploreType] = useState<BloodType | "all">("all");
+  const pickExplore = (bt: BloodType) => setExploreType((t) => (t === bt ? "all" : bt));
   const [compatMode, setCompatMode] = useState<CompatMode>("split");
 
   const agg = useMemo(() => {
@@ -196,7 +197,8 @@ export function App({ data }: { data: DemoData }) {
     setInclQuarantine(false); setCompatMode("split");
   };
 
-  const shownTypes = BLOOD_TYPES.filter((bt) => selected.has(bt));
+  // rows and table follow the menu order: Rh− first (TEAM, 2026-11-13)
+  const shownTypes = MENU_ORDER.filter((bt) => selected.has(bt));
   const fmt = PERIOD_FMT[granularity];
   const tableRange: TimeRange = hovered
     ? [hovered, periodEnd(hovered, granularity)]
@@ -277,13 +279,6 @@ export function App({ data }: { data: DemoData }) {
                 ))}
               </div>
             </div>
-            <div className="group">
-              <span className="label">Blood type</span>
-              <select className="pick" value={exploreType} onChange={(e) => setExploreType(e.target.value as BloodType | "all")}>
-                <option value="all">All types together</option>
-                {MENU_ORDER.map((bt) => <option key={bt} value={bt}>{bt}</option>)}
-              </select>
-            </div>
             <label className="chk" title="Stock counts free + quarantined units">
               <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
               Include quarantine
@@ -353,7 +348,15 @@ export function App({ data }: { data: DemoData }) {
 
       <div className="layout">
         <aside className="side">
-          <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
+          {view === "explore" ? (
+            // Explore: the overview picks which type the circular charts show (click again = all types)
+            <RadarOverview values={radar} periodLabel={fmt(radarAt)}
+              selected={exploreType === "all" ? new Set(BLOOD_TYPES) : new Set([exploreType])}
+              onOpen={pickExplore} onToggle={pickExplore}
+              hint={exploreType === "all" ? "click a type to show only that type in the charts" : `showing ${exploreType} · click it again for all types`} />
+          ) : (
+            <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
+          )}
           {selection ? (
             <SelectionNumbers selection={selection} rangeLabel={rangeText(selection.range, selG)} granularity={selG}
               agg={selG === granularity ? agg : aggDay} compatPeriods={compatZoom ?? compatPeriods} compatMode={compatMode} order={order}
@@ -395,8 +398,11 @@ export function App({ data }: { data: DemoData }) {
           </div>
 
 
-          <BookingsPanel history={drilled({ chart: "bookings" }) ? historyDay : history}
-            demo={drilled({ chart: "bookings" }) ? bookingsDay : bookings} {...panel({ chart: "bookings" })} />
+          {/* bookings have no blood type, so they do not belong in the compatibility view */}
+          {view !== "compat" && (
+            <BookingsPanel history={drilled({ chart: "bookings" }) ? historyDay : history}
+              demo={drilled({ chart: "bookings" }) ? bookingsDay : bookings} {...panel({ chart: "bookings" })} />
+          )}
 
           {shownTypes.length === 0 && <div className="card">No blood types selected. Use the checkboxes or click a type in the overview.</div>}
           {view === "compat" && (

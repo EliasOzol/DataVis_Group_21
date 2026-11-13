@@ -94,7 +94,7 @@ export function CycleChart(p: Props) {
   const [ref, width] = useWidth();
   const dark = useDark();
   /** hovered position, pointer, and the line nearest the pointer (index), if close enough */
-  const [hover, setHover] = useState<{ pos: number; x: number; y: number; line: number | null } | null>(null);
+  const [hover, setHover] = useState<{ pos: number; x: number; y: number; line: number | "typ" | null } | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   useEffect(() => { if (!p.expanded) setPinned(null); }, [p.expanded]);
   const labels = POSITIONS[p.cycle];
@@ -136,15 +136,47 @@ export function CycleChart(p: Props) {
     return d ? [{ line: l, i, d }] : [];
   }).reverse();
 
-  const hl = hover?.line ?? null;
+  const typHl = hover?.line === "typ";
+  /** highlighted data line (index); the typical line is handled by typHl */
+  const hl = typeof hover?.line === "number" ? hover.line : null;
+  const faded = hl !== null || typHl;
   const hint = <div className="muted">{p.expanded ? "click to pin" : "click to enlarge"}</div>;
+  const typAt = (pos: number) => p.typical?.find((t) => t.pos === pos);
+  /** usual spread around the typical value: half the middle-50 % range, in units and % of the median */
+  const spreadOf = (t: TypicalPoint) => {
+    const half = (t.q3 - t.q1) / 2;
+    return `±${fmt(half)}${t.median > 0 ? ` (±${((100 * half) / t.median).toFixed(0)} %)` : ""}`;
+  };
+  /** how far a value is from the typical value at its position, in units and % */
+  const vsTypical = (v: number, pos: number): string | null => {
+    const t = typAt(pos);
+    if (!t) return null;
+    const diff = v - t.median;
+    const sign = diff > 0 ? "+" : diff < 0 ? "−" : "±";
+    return `${sign}${fmt(Math.abs(diff))}${t.median > 0 ? ` (${sign}${Math.abs((100 * diff) / t.median).toFixed(1)} %)` : ""}`;
+  };
   const tip = hover && (() => {
     const rows = at(hover.pos);
-    const typ = p.typical?.find((t) => t.pos === hover.pos);
-    const typRow = typ && <div>typical (median) <b>{fmt(typ.median)}</b> · middle 50 % {fmt(typ.q1)}–{fmt(typ.q3)}</div>;
+    const typ = typAt(hover.pos);
+    if (typHl && typ) {
+      return (
+        <>
+          <div className="tip-h">{posLabel(hover.pos)}, typical</div>
+          <div className="tip-row">
+            <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke="var(--stock)" strokeWidth="3" /></svg>
+            median <b>{fmt(typ.median)}{typ.est ? "~" : ""}</b>
+          </div>
+          <div>usual spread {spreadOf(typ)}</div>
+          <div className="muted">middle 50 % of days {fmt(typ.q1)}–{fmt(typ.q3)} · {typ.n} days</div>
+          {hint}
+        </>
+      );
+    }
+    const typRow = typ && <div>typical (median) <b>{fmt(typ.median)}</b> · usual spread {spreadOf(typ)}</div>;
     if (many) {
       const vs = rows.map((r) => r.d.mean);
       const own = hl !== null ? rows.find((r) => r.i === hl) : undefined;
+      const diff = own && vsTypical(own.d.mean, hover.pos);
       return (
         <>
           <div className="tip-h">{own ? `${posLabel(hover.pos)}, ${own.line.label}` : posLabel(hover.pos)}</div>
@@ -154,6 +186,7 @@ export function CycleChart(p: Props) {
               <b>{fmt(own.d.mean)}{own.d.est ? "~" : ""}</b>
             </div>
           )}
+          {diff && <div>vs typical: <b>{diff}</b></div>}
           {rows.length ? (
             <div className="muted">all {rows.length} weeks: lowest {fmt(min(vs)!)} · highest {fmt(max(vs)!)}</div>
           ) : <div className="muted">no data</div>}
@@ -170,7 +203,9 @@ export function CycleChart(p: Props) {
           return (
             <div key={l.id} className="tip-row" style={hl !== null && hl !== i ? { opacity: 0.45 } : undefined}>
               <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg>
-              {l.label}: {q ? <><b>{fmt(q.mean)}{q.est ? "~" : ""}</b> <span className="muted">({q.n} d)</span></> : <span className="muted">no data</span>}
+              {l.label}: {q ? <><b>{fmt(q.mean)}{q.est ? "~" : ""}</b> <span className="muted">({q.n} d)</span>
+                {hl === i && vsTypical(q.mean, hover.pos) && <span> · vs typical <b>{vsTypical(q.mean, hover.pos)}</b></span>}</>
+                : <span className="muted">no data</span>}
             </div>
           );
         })}
@@ -182,10 +217,14 @@ export function CycleChart(p: Props) {
 
   /** the line whose value at the hovered position is nearest the pointer's distance
    *  from the centre (within 12 px), as an index; null = none close enough */
-  const nearestLine = (pos: number, px: number, py: number): number | null => {
+  const nearestLine = (pos: number, px: number, py: number): number | "typ" | null => {
     const pr = Math.hypot(px - c.x, py - c.y);
-    let best: number | null = null;
+    let best: number | "typ" | null = null;
     let bestD = 12;
+    // the typical line is drawn on top and thicker: within 6 px it always wins,
+    // otherwise many week lines nearby would make it impossible to hover
+    const t = typAt(pos);
+    if (t && Math.abs(r(t.median) - pr) <= 6) return "typ";
     p.lines.forEach((l, i) => {
       const d = l.points.find((q) => q.pos === pos);
       if (!d) return;
@@ -247,12 +286,12 @@ export function CycleChart(p: Props) {
               {/* the data: oldest first, so the newest line is drawn on top */}
               {spiralRuns(p.lines).map(({ line: l, run }, k) => (
                 <path key={k} d={linePath(run) ?? ""} fill="none" stroke={colorOf(p.lines.indexOf(l))}
-                  strokeWidth={many ? 1.2 : 2} strokeOpacity={hl !== null ? (many ? 0.18 : 0.3) : many ? 0.75 : 1} />
+                  strokeWidth={many ? 1.2 : 2} strokeOpacity={faded ? (many ? 0.18 : 0.3) : many ? 0.75 : 1} />
               ))}
               {!many && p.lines.map((l, i) => l.points.map((d) => {
                 const q = pt(d.pos, d.mean);
                 return <circle key={`${l.id}-${d.pos}`} cx={q.x} cy={q.y} r={4} fill={colorOf(i)} stroke="var(--surface)" strokeWidth={2}
-                  opacity={hl !== null && hl !== i ? 0.3 : 1} />;
+                  opacity={faded && hl !== i ? 0.3 : 1} />;
               }))}
               {/* highlighted line (nearest the pointer): on top, thicker, with its points */}
               {hl !== null && p.lines[hl] && (() => {
@@ -273,8 +312,12 @@ export function CycleChart(p: Props) {
               {p.typical && p.typical.length > 0 && (
                 <>
                   <path d={(p.typical.length === n ? typPath.curve(curveLinearClosed) : typPath)(p.typical) ?? ""}
-                    fill="none" stroke="var(--stock)" strokeWidth={2.5} />
-                  {p.typical.map((d) => { const q = pt(d.pos, d.median); return <circle key={d.pos} cx={q.x} cy={q.y} r={4} fill="var(--stock)" stroke="var(--surface)" strokeWidth={2} />; })}
+                    fill="none" stroke="var(--stock)" strokeWidth={typHl ? 4 : 2.5} strokeOpacity={hl !== null ? 0.35 : 1} />
+                  {p.typical.map((d) => {
+                    const q = pt(d.pos, d.median);
+                    return <circle key={d.pos} cx={q.x} cy={q.y} r={typHl && d.pos === hover?.pos ? 6 : 4} fill="var(--stock)"
+                      stroke="var(--surface)" strokeWidth={2} opacity={hl !== null ? 0.35 : 1} />;
+                  })}
                 </>
               )}
               {endLabels.map((e) => (
@@ -328,20 +371,26 @@ export function CycleChart(p: Props) {
   function valuesTable() {
     if (focus === null) return <p className="sub" style={{ marginTop: 8 }}>Hover or click a {p.cycle === "week" ? "weekday" : p.cycle === "year" ? "month" : "season"} to see every value there.</p>;
     const rows = at(focus);
-    const typ = p.typical?.find((t) => t.pos === focus);
+    const typ = typAt(focus);
     return (
       <div style={{ marginTop: 8 }}>
         <h2>{posLabel(focus)}{pinned !== null ? " (pinned)" : ""} · {rows.length} {many ? "weeks" : "years"}</h2>
         <div className="tablewrap">
           <table className="nums">
-            <thead><tr><th>{many ? "Week" : "Year"}</th><th></th><th>{many ? "Value that day" : p.level ? "Average level" : "Average per day"}</th>{!many && <th>Days</th>}</tr></thead>
+            <thead><tr><th>{many ? "Week" : "Year"}</th><th></th><th>{many ? "Value that day" : p.level ? "Average level" : "Average per day"}</th>{typ && <th>vs typical</th>}{!many && <th>Days</th>}</tr></thead>
             <tbody>
-              {typ && <tr><td><b>typical</b></td><td>median · middle 50 %</td><td><b>{fmt(typ.median)}</b> · {fmt(typ.q1)}–{fmt(typ.q3)}</td>{!many && <td>{typ.n}</td>}</tr>}
+              {typ && (
+                <tr>
+                  <td><b>typical</b></td><td>median</td><td><b>{fmt(typ.median)}</b></td>
+                  <td>usual spread {spreadOf(typ)}</td>{!many && <td>{typ.n}</td>}
+                </tr>
+              )}
               {rows.map(({ line: l, i, d }) => (
-                <tr key={l.id}>
+                <tr key={l.id} style={hl === i ? { fontWeight: 700 } : undefined}>
                   <td>{l.label}</td>
                   <td><svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg></td>
                   <td>{fmt(d.mean)}{d.est ? " ~" : ""}</td>
+                  {typ && <td>{vsTypical(d.mean, focus)}</td>}
                   {!many && <td>{d.n}</td>}
                 </tr>
               ))}
