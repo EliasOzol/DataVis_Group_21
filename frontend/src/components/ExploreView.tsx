@@ -6,12 +6,12 @@
  * (median + middle 50 %) is an optional overlay. Click a chart to enlarge it.
  */
 import { useMemo, useState } from "react";
-import { withQuarantine } from "../data";
+import { inRange, withQuarantine } from "../data";
 import {
   allZeroStockDays, cancelSeries, dailySeries, MIN_BOOKING_DAYS, MIN_DAYS, typicalProfile, weekLines, yearProfiles,
   type Cycle, type DailyValue,
 } from "../cycles";
-import type { BloodType, DemoData, TypeData } from "../types";
+import type { BloodType, DemoData, TimeRange, TypeData } from "../types";
 import { BLOOD_TYPES } from "../types";
 import { CycleChart } from "./CycleChart";
 
@@ -22,11 +22,14 @@ interface Props {
   /** selected blood types (header menu / overview); the charts add them up */
   types: readonly BloodType[];
   showTypical: boolean;
+  /** time window (slider above the charts): only days inside it are used */
+  range: TimeRange;
 }
 
 type ChartId = "stock" | "flow" | "cancel";
 
-function profiles(days: DailyValue[], cycle: Cycle, minDays = MIN_DAYS) {
+function profiles(all: DailyValue[], cycle: Cycle, range: TimeRange, minDays = MIN_DAYS) {
+  const days = all.filter((d) => inRange(d.date, range));
   return {
     lines: cycle === "week" ? weekLines(days) : yearProfiles(days, cycle, minDays),
     typical: typicalProfile(days, cycle),
@@ -43,7 +46,7 @@ function Switch<T extends string>({ value, options, onChange }: { value: T; opti
   );
 }
 
-export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypical }: Props) {
+export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypical, range }: Props) {
   const [flow, setFlow] = useState<"usage" | "donations">("usage");
   const [cancelAs, setCancelAs] = useState<"count" | "share">("count");
   const [expanded, setExpanded] = useState<ChartId | null>(null);
@@ -53,11 +56,13 @@ export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypic
   const selKey = sel.join(",");
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- selKey stands for sel
-  const stock = useMemo(() => profiles(dailySeries(types, sel, "stock"), cycle), [types, selKey, cycle]);
+  const stock = useMemo(() => profiles(dailySeries(types, sel, "stock"), cycle, range), [types, selKey, cycle, range]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const flows = useMemo(() => profiles(dailySeries(types, sel, flow), cycle), [types, selKey, flow, cycle]);
-  const cancels = useMemo(() => profiles(cancelSeries(data.bookingsHistory, cancelAs), cycle, MIN_BOOKING_DAYS), [data, cancelAs, cycle]);
-  const zeroDays = useMemo(() => allZeroStockDays(types).size, [types]);
+  const flows = useMemo(() => profiles(dailySeries(types, sel, flow), cycle, range), [types, selKey, flow, cycle, range]);
+  const cancels = useMemo(() => profiles(cancelSeries(data.bookingsHistory, cancelAs), cycle, range, MIN_BOOKING_DAYS),
+    [data, cancelAs, cycle, range]);
+  const zeroDays = useMemo(() => [...allZeroStockDays(types)].filter((d) => inRange(new Date(`${d}T00:00:00Z`), range)).length,
+    [types, range]);
   /** which types the per-type charts add up, for their titles */
   const who = sel.length === BLOOD_TYPES.length ? "all types" : sel.length === 0 ? "no types selected" : sel.join(", ");
 
