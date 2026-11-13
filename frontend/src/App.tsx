@@ -164,10 +164,11 @@ export function App({ data }: { data: DemoData }) {
   // Stock & blood types dropdown: closes on a click outside it or Escape.
   const menuRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
+    // every header dropdown (blood types, compatible stock) closes on a click outside it or Escape
     const close = (e: Event) => {
-      const el = menuRef.current;
-      if (!el?.open) return;
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !el.contains(e.target as Node)) el.open = false;
+      for (const el of document.querySelectorAll<HTMLDetailsElement>("details.dropdown[open]")) {
+        if (e instanceof KeyboardEvent ? e.key === "Escape" : !el.contains(e.target as Node)) el.open = false;
+      }
     };
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", close);
@@ -299,6 +300,24 @@ export function App({ data }: { data: DemoData }) {
               </button>
             )}
             <button className="linkbtn" onClick={reset}>Reset view</button>
+            {/* Compatibility only: how shared stock is counted, as a dropdown next to Reset view (TEAM, 2026-11-13) */}
+            {view === "compat" && (
+              <details className="dropdown">
+                <summary>Compatible stock: {compatMode === "split" ? "Spread evenly" : "All compatible added"}</summary>
+                <div className="menu options">
+                  {([
+                    ["split", "Spread evenly", "Every unit counted once, spread so the worst-off group is as high as possible"],
+                    ["full", "All compatible added", "All stock of every compatible type added up; the same units appear under several groups"],
+                  ] as const).map(([m, label, help]) => (
+                    <button key={m} className="option" aria-pressed={compatMode === m}
+                      onClick={(e) => { setCompatMode(m); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
+                      <b>{label}</b>
+                      <span>{help}</span>
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )}
           </div>
         </div>
         <div className="hcol hcenter">
@@ -340,17 +359,6 @@ export function App({ data }: { data: DemoData }) {
                 {(["bar", "line"] as const).map((m) => (
                   <button key={m} aria-pressed={flowMode === m} onClick={() => setFlowMode(m)}>{m === "bar" ? "Bars" : "Lines"}</button>
                 ))}
-              </div>
-            </div>
-          )}
-          {view === "compat" && (
-            <div className="group">
-              <span className="label">Compatible stock</span>
-              <div className="seg">
-                <button aria-pressed={compatMode === "split"} onClick={() => setCompatMode("split")}
-                  title="Every unit counted once, spread so the worst-off group is as high as possible">Spread evenly</button>
-                <button aria-pressed={compatMode === "full"} onClick={() => setCompatMode("full")}
-                  title="All stock of every compatible type added up; the same units appear under several groups">All compatible added</button>
               </div>
             </div>
           )}
