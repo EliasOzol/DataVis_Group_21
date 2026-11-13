@@ -192,10 +192,8 @@ export function App({ data }: { data: DemoData }) {
     setSelected((s) => { const n = new Set(s); if (n.has(bt)) n.delete(bt); else n.add(bt); return n; });
   const setRh = (sign: "+" | "-" | "all") =>
     setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
-  const reset = () => {
-    setSelected(defaultSel); setSelection(null); setGranularity("day"); setFlowMode("bar"); setRange(defaultRange);
-    setInclQuarantine(false); setCompatMode("split"); setShowTypical(false); setExploreSeason(false);
-  };
+  /** Reset view: blood types back to all; the time window, period and other settings stay [TEAM, 2026-11-13] */
+  const reset = () => setSelected(defaultSel);
 
   // rows and table follow the menu order: Rh− first (TEAM, 2026-11-13)
   const shownTypes = MENU_ORDER.filter((bt) => selected.has(bt));
@@ -299,7 +297,7 @@ export function App({ data }: { data: DemoData }) {
                 Show typical
               </button>
             )}
-            <button className="linkbtn" onClick={reset}>Reset view</button>
+            <button className="linkbtn" onClick={reset} title="Show all blood types again (time window and other settings stay)">Reset view</button>
             {/* Compatibility only: how shared stock is counted, as a dropdown next to Reset view (TEAM, 2026-11-13) */}
             {view === "compat" && (
               <details className="dropdown">
