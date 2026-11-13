@@ -16,6 +16,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { POSITIONS, type Cycle, type CycleLine, type TypicalPoint, type YearPoint } from "../cycles";
 
 const SEASON_MONTHS = ["Dec–Feb", "Mar–May", "Jun–Aug", "Sep–Nov"];
+const MONTHS = POSITIONS.year;
+/** month a week of the year starts in (week index 0-51) */
+const WEEK_MONTH = (pos: number) => MONTHS[new Date(Date.UTC(2025, 0, 1 + pos * 7)).getUTCMonth()]!;
 /** ramp slots, oldest -> newest; a chart with n <= 4 lines uses the last n */
 const YEAR_SLOTS = 4;
 /** continuous ramp for many lines (same blue ramp, lightest step clears 2:1) */
@@ -101,7 +104,13 @@ export function CycleChart(p: Props) {
   const n = labels.length;
   const many = p.lines.length > YEAR_SLOTS;
   const fmt = (v: number) => (p.percent ? `${v.toFixed(1)} %` : v >= 10 ? Math.round(v).toLocaleString("en") : v.toFixed(1));
-  const posLabel = (pos: number) => `${labels[pos]}${p.cycle === "season" ? ` (${SEASON_MONTHS[pos]})` : ""}`;
+  const posLabel = (pos: number) => `${labels[pos]}${p.cycle === "season" ? ` (${SEASON_MONTHS[pos]})` : p.cycle === "weeks" ? ` (${WEEK_MONTH(pos)})` : ""}`;
+  /** what one position is called in hints */
+  const unitName = { week: "weekday", weeks: "week", year: "month", season: "season" }[p.cycle];
+  /** labels round the circle: every position, except 52 weeks, which get the month names at their weeks */
+  const marks = p.cycle === "weeks"
+    ? MONTHS.map((m, i) => ({ pos: Math.floor((Date.UTC(2025, i, 1) - Date.UTC(2025, 0, 1)) / (7 * 86_400_000)), label: m }))
+    : labels.map((l, i) => ({ pos: i, label: l }));
   const [rampA, rampB] = dark ? RAMP.dark : RAMP.light;
   const ramp = interpolateLab(rampA, rampB);
   const colorOf = (i: number) => (many ? ramp(p.lines.length === 1 ? 1 : i / (p.lines.length - 1)) : `var(--yr-${YEAR_SLOTS - p.lines.length + i})`);
@@ -240,7 +249,7 @@ export function CycleChart(p: Props) {
         <div className="zoombar" role="status">
           <div className="zoombar-text">
             <strong>Enlarged: {p.title}</strong>
-            <span>click a {p.cycle === "week" ? "weekday" : p.cycle === "year" ? "month" : "season"} to pin its numbers</span>
+            <span>click a {unitName} to pin its numbers</span>
           </div>
           <button className="backbtn" onClick={p.onBack} title="Back to the three charts">← Back</button>
         </div>
@@ -265,13 +274,13 @@ export function CycleChart(p: Props) {
                   <text x={3} y={-r(t) - 2} style={{ fontSize: 10 }}>{p.percent ? `${t} %` : t.toLocaleString("en")}</text>
                 </g>
               ))}
-              {labels.map((l, i) => {
-                const a = ang(i);
+              {marks.map(({ pos, label: l }) => {
+                const a = ang(pos);
                 return (
                   <g key={l}>
                     <line x1={Math.sin(a) * r(d0)} y1={-Math.cos(a) * r(d0)} x2={Math.sin(a) * R} y2={-Math.cos(a) * R} stroke="var(--grid)" />
                     <text x={Math.sin(a) * (R + 16)} y={-Math.cos(a) * (R + 16)} dy="0.32em" textAnchor="middle"
-                      style={pinned === i ? { fill: "var(--ink)", fontWeight: 700 } : undefined}>{l}</text>
+                      style={pinned === pos ? { fill: "var(--ink)", fontWeight: 700 } : undefined}>{l}</text>
                   </g>
                 );
               })}
@@ -290,7 +299,7 @@ export function CycleChart(p: Props) {
               ))}
               {!many && p.lines.map((l, i) => l.points.map((d) => {
                 const q = pt(d.pos, d.mean);
-                return <circle key={`${l.id}-${d.pos}`} cx={q.x} cy={q.y} r={4} fill={colorOf(i)} stroke="var(--surface)" strokeWidth={2}
+                return <circle key={`${l.id}-${d.pos}`} cx={q.x} cy={q.y} r={n > 12 ? 2.5 : 4} fill={colorOf(i)} stroke="var(--surface)" strokeWidth={n > 12 ? 1 : 2}
                   opacity={faded && hl !== i ? 0.3 : 1} />;
               }))}
               {/* highlighted line (nearest the pointer): on top, thicker, with its points */}
@@ -369,7 +378,7 @@ export function CycleChart(p: Props) {
 
   /** enlarged: every line's value at the pinned (or hovered) position */
   function valuesTable() {
-    if (focus === null) return <p className="sub" style={{ marginTop: 8 }}>Hover or click a {p.cycle === "week" ? "weekday" : p.cycle === "year" ? "month" : "season"} to see every value there.</p>;
+    if (focus === null) return <p className="sub" style={{ marginTop: 8 }}>Hover or click a {unitName} to see every value there.</p>;
     const rows = at(focus);
     const typ = typAt(focus);
     return (

@@ -52,8 +52,10 @@ export function App({ data }: { data: DemoData }) {
   const [inclQuarantine, setInclQuarantine] = useState(false);
   /** per blood type (weather reports) or compatibility (SPEC 4.5, own branch) */
   const [view, setView] = useState<"type" | "compat" | "explore">("type");
-  /** Explore view (4.6.3 / 4.6.4): circular line charts; which cycle, which blood type */
-  const [cycle, setCycle] = useState<Cycle>("year");
+  /** Explore view (4.6.3 / 4.6.4): the Period buttons pick the circle (Day = weekdays,
+   *  Week = 52 weeks, Month = 12 months); the Season button switches to the four seasons [TEAM, 2026-11-13] */
+  const [exploreSeason, setExploreSeason] = useState(false);
+  const cycle: Cycle = exploreSeason ? "season" : ({ day: "week", week: "weeks", month: "year" } as const)[granularity];
   const [showTypical, setShowTypical] = useState(false);
   /** Explore radar click: show only that type; clicking the only shown type again shows all types */
   const pickExplore = (bt: BloodType) =>
@@ -196,7 +198,7 @@ export function App({ data }: { data: DemoData }) {
     setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
   const reset = () => {
     setSelected(defaultSel); setSelection(null); setGranularity("day"); setFlowMode("bar"); setRange(defaultRange);
-    setInclQuarantine(false); setCompatMode("split"); setShowTypical(false);
+    setInclQuarantine(false); setCompatMode("split"); setShowTypical(false); setExploreSeason(false);
   };
 
   // rows and table follow the menu order: Rh− first (TEAM, 2026-11-13)
@@ -260,54 +262,57 @@ export function App({ data }: { data: DemoData }) {
       </svg>
 
       <header className="bar" ref={headerRef}>
-        {/* Two rows in columns [TEAM, 2026-11-13]: title over the menu + Reset view;
-            View over Period (Cycle on Explore); page extras over / under each other. */}
-        <div className="hcol">
+        {/* Three columns, the same on every page so nothing jumps when switching [TEAM, 2026-11-13]:
+            left = title over the menu + buttons; centre = View over Period; right = data date and
+            the page's own switch. The centre column stays in the middle of the page. */}
+        <div className="hcol hleft">
           <h1>Blood stock report</h1>
           <div className="hrow">
-        <details className="dropdown" ref={menuRef}>
-          <summary>Stock &amp; blood types · {selected.size}/{BLOOD_TYPES.length}{inclQuarantine ? " · incl. quarantine" : ""}</summary>
-          <div className="menu">
-            <div>
-              <span className="label">Stock</span>
-              <label className="chk" title="Stock line, radar and table count free + quarantined units">
-                <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
-                Include quarantine
-              </label>
-            </div>
-            <div>
-              <span className="label">Blood types</span>
-              <div className="types">
-                {MENU_ORDER.map((bt) => (
-                  <label key={bt} className="chk">
-                    <input type="checkbox" checked={selected.has(bt)} onChange={() => toggle(bt)} />{bt}
+            <details className="dropdown" ref={menuRef}>
+              <summary>Stock &amp; blood types · {selected.size}/{BLOOD_TYPES.length}{inclQuarantine ? " · incl. quarantine" : ""}</summary>
+              <div className="menu">
+                <div>
+                  <span className="label">Stock</span>
+                  <label className="chk" title="Stock line, radar and table count free + quarantined units">
+                    <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
+                    Include quarantine
                   </label>
-                ))}
+                </div>
+                <div>
+                  <span className="label">Blood types</span>
+                  <div className="types">
+                    {MENU_ORDER.map((bt) => (
+                      <label key={bt} className="chk">
+                        <input type="checkbox" checked={selected.has(bt)} onChange={() => toggle(bt)} />{bt}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="quick">
+                    <button className="linkbtn" onClick={() => setRh("-")}>Rh−</button>
+                    <button className="linkbtn" onClick={() => setRh("+")}>Rh+</button>
+                    <button className="linkbtn" onClick={() => setRh("all")}>All</button>
+                  </div>
+                </div>
               </div>
-              <div className="quick">
-                <button className="linkbtn" onClick={() => setRh("-")}>Rh−</button>
-                <button className="linkbtn" onClick={() => setRh("+")}>Rh+</button>
-                <button className="linkbtn" onClick={() => setRh("all")}>All</button>
-              </div>
-            </div>
-          </div>
-        </details>
-        {/* Explore only: its own toggle beside the menu, not inside it (TEAM, 2026-11-13) */}
-        {view === "explore" && (
-          <button className="togglebtn" aria-pressed={showTypical} onClick={() => setShowTypical((v) => !v)}
-            title="Median per position, with a ring for the middle 50 % of days">
-            <svg width="16" height="8" aria-hidden="true"><line x1="0" x2="16" y1="4" y2="4" stroke="var(--typical)" strokeWidth="3" /></svg>
-            Show typical
-          </button>
-        )}
-        <button className="linkbtn" onClick={reset}>Reset view</button>
+            </details>
+            {/* Explore only: own toggles beside the menu (TEAM, 2026-11-13) */}
+            {view === "explore" && (
+              <>
+                <button className="togglebtn" aria-pressed={showTypical} onClick={() => setShowTypical((v) => !v)}
+                  title="Median per position, with a ring for the middle 50 % of days">
+                  <svg width="16" height="8" aria-hidden="true"><line x1="0" x2="16" y1="4" y2="4" stroke="var(--typical)" strokeWidth="3" /></svg>
+                  Show typical
+                </button>
+                <button className="togglebtn" aria-pressed={exploreSeason} onClick={() => setExploreSeason((v) => !v)}
+                  title="Circle = the four seasons (Winter, Spring, Summer, Autumn), one line per year">
+                  Season
+                </button>
+              </>
+            )}
+            <button className="linkbtn" onClick={reset}>Reset view</button>
           </div>
         </div>
-        <div className="hcol">
-          <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
-          <span className="badge" title={Object.values(data.notes).join("\n")}>AI first view · forecast &amp; future bookings are DEMO</span>
-        </div>
-        <div className="hcol">
+        <div className="hcol hcenter">
           <div className="group">
             <span className="label">View</span>
             <div className="seg">
@@ -316,30 +321,25 @@ export function App({ data }: { data: DemoData }) {
               <button aria-pressed={view === "explore"} onClick={() => { setView("explore"); setSelection(null); }}>Explore</button>
             </div>
           </div>
-          {view === "explore" ? (
-            <div className="group">
-              <span className="label">Cycle</span>
-              <div className="seg">
-                {([["week", "Week"], ["year", "Year"], ["season", "Season"]] as const).map(([c, l]) => (
-                  <button key={c} aria-pressed={cycle === c} onClick={() => setCycle(c)}>{l}</button>
-                ))}
-              </div>
+          {/* Explore: Day = weekday circle, Week = 52 weeks, Month = 12 months; Season button overrides */}
+          <div className="group">
+            <span className="label">Period</span>
+            <div className="seg">
+              {(["day", "week", "month"] as const).map((g) => (
+                <button key={g} aria-pressed={granularity === g && !(view === "explore" && exploreSeason)}
+                  onClick={() => { setGranularity(g); setSelection(null); setHover(null); setExploreSeason(false); }}>
+                  {g[0]!.toUpperCase() + g.slice(1)}
+                </button>
+              ))}
             </div>
-          ) : (
-            <div className="group">
-              <span className="label">Period</span>
-              <div className="seg">
-                {(["day", "week", "month"] as const).map((g) => (
-                  <button key={g} aria-pressed={granularity === g} onClick={() => { setGranularity(g); setSelection(null); setHover(null); }}>
-                    {g[0]!.toUpperCase() + g.slice(1)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          </div>
         </div>
-        {view === "type" && (
-          <div className="hcol">
+        <div className="hcol hright">
+          <div className="hrow">
+            <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
+            <span className="badge" title={Object.values(data.notes).join("\n")}>AI first view · forecast &amp; future bookings are DEMO</span>
+          </div>
+          {view === "type" && (
             <div className="group">
               <span className="label">Usage &amp; donations</span>
               <div className="seg">
@@ -348,10 +348,8 @@ export function App({ data }: { data: DemoData }) {
                 ))}
               </div>
             </div>
-          </div>
-        )}
-        {view === "compat" && (
-          <div className="hcol">
+          )}
+          {view === "compat" && (
             <div className="group">
               <span className="label">Compatible stock</span>
               <div className="seg">
@@ -361,8 +359,8 @@ export function App({ data }: { data: DemoData }) {
                   title="All stock of every compatible type added up; the same units appear under several groups">All compatible added</button>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </header>
 
       <div className="layout">

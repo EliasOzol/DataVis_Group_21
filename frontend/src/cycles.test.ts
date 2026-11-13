@@ -25,6 +25,12 @@ describe("cycle positions", () => {
     expect(positionOf(D("2024-08-31"), "season")).toBe(2);
     expect(positionOf(D("2024-11-30"), "season")).toBe(3);
   });
+  it("weeks of the year: 7-day blocks from 1 Jan, last days join week 52", () => {
+    expect(positionOf(D("2024-01-01"), "weeks")).toBe(0);
+    expect(positionOf(D("2024-01-08"), "weeks")).toBe(1);
+    expect(positionOf(D("2024-12-30"), "weeks")).toBe(51);
+    expect(positionOf(D("2024-12-31"), "weeks")).toBe(51);
+  });
   it("December belongs to the next season year", () => {
     expect(cycleYear(D("2023-12-15"), "season")).toBe(2024);
     expect(cycleYear(D("2023-12-15"), "year")).toBe(2023);

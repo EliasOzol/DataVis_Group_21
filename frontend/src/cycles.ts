@@ -11,19 +11,24 @@ import { quantile } from "d3";
 import type { BloodType, BookingHistoryDay, RecordedDay, TypeData } from "./types";
 import { BLOOD_TYPES } from "./types";
 
-export type Cycle = "week" | "year" | "season";
+/**
+ * week = Mon..Sun (Period: Day); weeks = the 52 weeks of the year (Period: Week);
+ * year = Jan..Dec (Period: Month); season = Winter..Autumn (Season button).
+ */
+export type Cycle = "week" | "weeks" | "year" | "season";
 
 export const POSITIONS: Record<Cycle, readonly string[]> = {
   week: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+  weeks: Array.from({ length: 52 }, (_, i) => `week ${i + 1}`),
   year: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   season: ["Winter", "Spring", "Summer", "Autumn"],
 };
 
-/** A month / season counts for a year only when enough of its days have data
+/** A week / month / season counts for a year only when enough of its days have data
  *  (so a year that starts or ends mid-period does not draw a misleading point). */
-export const MIN_DAYS: Record<Exclude<Cycle, "week">, number> = { year: 20, season: 80 };
+export const MIN_DAYS: Record<Exclude<Cycle, "week">, number> = { weeks: 5, year: 20, season: 80 };
 /** bookings only exist on booking days (mostly Mon-Thu, ~15 a month) */
-export const MIN_BOOKING_DAYS: Record<Exclude<Cycle, "week">, number> = { year: 8, season: 25 };
+export const MIN_BOOKING_DAYS: Record<Exclude<Cycle, "week">, number> = { weeks: 2, year: 8, season: 25 };
 
 export interface DailyValue {
   date: Date;
@@ -35,6 +40,11 @@ export interface DailyValue {
 /** Index of `d` in POSITIONS[cycle]. */
 export function positionOf(d: Date, cycle: Cycle): number {
   if (cycle === "week") return (d.getUTCDay() + 6) % 7;
+  if (cycle === "weeks") {
+    // week of the year counted from 1 January in blocks of 7 days; the last 1-2 days join week 52
+    const dayOfYear = Math.floor((d.getTime() - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86_400_000);
+    return Math.min(51, Math.floor(dayOfYear / 7));
+  }
   const m = d.getUTCMonth();
   if (cycle === "year") return m;
   return Math.floor(((m + 1) % 12) / 3);
