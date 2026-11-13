@@ -5,7 +5,7 @@
  * The lines are the data (one per year, or one per week); the typical day
  * (median + middle 50 %) is an optional overlay. Click a chart to enlarge it.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { inRange, withQuarantine } from "../data";
 import {
   allZeroStockDays, cancelSeries, dailySeries, MIN_BOOKING_DAYS, MIN_DAYS, typicalProfile, weekLines, yearProfiles,
@@ -13,7 +13,7 @@ import {
 } from "../cycles";
 import type { BloodType, DemoData, TimeRange, TypeData } from "../types";
 import { BLOOD_TYPES } from "../types";
-import { CycleChart } from "./CycleChart";
+import { CycleChart, type FocusInfo } from "./CycleChart";
 
 interface Props {
   data: DemoData;
@@ -24,6 +24,8 @@ interface Props {
   showTypical: boolean;
   /** time window (slider above the charts): only days inside it are used */
   range: TimeRange;
+  /** values of the hovered / clicked circle position, for the Numbers card (null = nothing yet) */
+  onNumbers: (info: FocusInfo | null) => void;
 }
 
 type ChartId = "stock" | "flow" | "cancel";
@@ -46,7 +48,7 @@ function Switch<T extends string>({ value, options, onChange }: { value: T; opti
   );
 }
 
-export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypical, range }: Props) {
+export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypical, range, onNumbers }: Props) {
   const [flow, setFlow] = useState<"usage" | "donations">("usage");
   const [cancelAs, setCancelAs] = useState<"count" | "share">("count");
   const [expanded, setExpanded] = useState<ChartId | null>(null);
@@ -66,9 +68,15 @@ export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypic
   /** which types the per-type charts add up, for their titles */
   const who = sel.length === BLOOD_TYPES.length ? "all types" : sel.length === 0 ? "no types selected" : sel.join(", ");
 
+  // the Numbers card's values belong to the data shown; clear them when that changes
+  useEffect(() => { onNumbers(null); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- clear on these changes only
+    [cycle, selKey, range, flow, cancelAs, showTypical, inclQuarantine]);
+
   const common = (id: ChartId, prof: ReturnType<typeof profiles>) => ({
     cycle, lines: prof.lines, typical: showTypical ? prof.typical : null,
     expanded: expanded === id, onExpand: () => setExpanded(id), onBack: () => setExpanded(null),
+    onFocus: onNumbers,
   });
   const charts: Record<ChartId, React.ReactNode> = {
     stock: (

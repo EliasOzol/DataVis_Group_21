@@ -12,6 +12,8 @@ import { TypeRow } from "./components/TypeRow";
 import { CompatibilityRow } from "./components/CompatibilityRow";
 import { SelectionNumbers, type Selection } from "./components/SelectionNumbers";
 import { ExploreView } from "./components/ExploreView";
+import { ExploreNumbers } from "./components/ExploreNumbers";
+import type { FocusInfo } from "./components/CycleChart";
 import type { Cycle } from "./cycles";
 import { allocatePeriods, btColor, compatRadarValues, stabilityOrder, TEXTURED, type CompatMode } from "./compatibility";
 import type { BloodType, DemoData, FlowMode, Granularity, RecordedDay, TimeRange, TypePeriod } from "./types";
@@ -57,6 +59,8 @@ export function App({ data }: { data: DemoData }) {
   const [exploreSeason, setExploreSeason] = useState(false);
   const cycle: Cycle = exploreSeason ? "season" : ({ day: "week", week: "weeks", month: "year" } as const)[granularity];
   const [showTypical, setShowTypical] = useState(false);
+  /** Explore: values of the hovered / clicked circle position, shown in the Numbers card */
+  const [exploreInfo, setExploreInfo] = useState<FocusInfo | null>(null);
   /** Explore radar click: show only that type; clicking the only shown type again shows all types */
   const pickExplore = (bt: BloodType) =>
     setSelected((s) => (s.size === 1 && s.has(bt) ? new Set(BLOOD_TYPES) : new Set([bt])));
@@ -376,7 +380,10 @@ export function App({ data }: { data: DemoData }) {
           ) : (
             <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
           )}
-          {selection ? (
+          {view === "explore" ? (
+            // Explore: the Numbers card follows the circles, not the per-day table
+            <ExploreNumbers info={exploreInfo} />
+          ) : selection ? (
             <SelectionNumbers selection={selection} rangeLabel={rangeText(selection.range, selG)} granularity={selG}
               agg={selG === granularity ? agg : aggDay} compatPeriods={compatZoom ?? compatPeriods} compatMode={compatMode} order={order}
               history={selG === granularity ? history : historyDay} bookings={selG === granularity ? bookings : bookingsDay}
@@ -395,7 +402,7 @@ export function App({ data }: { data: DemoData }) {
                   onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
               </div>
               <ExploreView data={data} inclQuarantine={inclQuarantine} cycle={cycle} types={shownTypes}
-                showTypical={showTypical} range={range} />
+                showTypical={showTypical} range={range} onNumbers={setExploreInfo} />
             </>
           ) : (<>
           <div className="sticky-stack">
