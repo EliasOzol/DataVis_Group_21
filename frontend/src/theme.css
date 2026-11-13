@@ -38,6 +38,13 @@
   --bt-Bneg: #6250d6;
   --bt-ABpos: #eb6834;
   --bt-ABneg: #1baf7a;
+  /* Explore (4.6.3): one line per year, ordinal blue ramp, oldest lightest, newest darkest;
+     lightest step clears 2:1 on the surface; years also carry direct labels (V6) */
+  --yr-0: #86b6ef;
+  --yr-1: #5598e7;
+  --yr-2: #256abf;
+  --yr-3: #104281;
+  --band: rgba(11, 11, 11, 0.1); /* middle 50 % of days: flat, not blurred (V5) */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -69,6 +76,12 @@
     --bt-Bneg: #9085e9;
     --bt-ABpos: #d95926;
     --bt-ABneg: #199e70;
+    /* dark: newest brightest (most contrast on the dark surface) */
+    --yr-0: #184f95;
+    --yr-1: #256abf;
+    --yr-2: #3987e5;
+    --yr-3: #86b6ef;
+    --band: rgba(255, 255, 255, 0.12);
   }
 }
 
@@ -170,6 +183,16 @@ dl.summary dd { margin: 0; color: var(--ink); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .zoombar { animation: none; } }
+
+/* Explore view (4.6.3 / 4.6.4): three charts side by side */
+.explore-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.cyclechart .rowhead { align-items: center; }
+.cycleplot { position: relative; user-select: none; }
+.seg.small button { padding: 2px 8px; font-size: 12px; }
+.tip .tip-row { display: flex; align-items: center; gap: 5px; }
+.tip .muted, .cyclechart .muted { color: var(--muted); }
+select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--ink); }
 
 /* header dropdown: stock + blood types */
 .dropdown { position: relative; }

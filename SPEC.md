@@ -420,8 +420,8 @@ Open http://localhost:5173 in the browser. Stop the server with Ctrl+C in that w
 | Should | Average stock line per blood type (4.6.5) | not started |
 | Should | Pop-up with exact numbers when hovering a period (4.6.6) | not started |
 | Should | Click one period to zoom in on it / drill down (4.6.7) | not started |
-| Could | Compare periods (this week vs same week last year) for "Explore", e.g. a radial line chart (4.6.3) | not started |
-| Could | Seasons as a variable for cancellation / usage patterns (4.6.4), meteorological for now | not started |
+| Could | Compare periods for "Explore": circular line chart (4.6.3) | first version on branch `explore-cycles`, for critique |
+| Could | Seasons as a variable for cancellation / usage patterns (4.6.4), meteorological for now | first version on branch `explore-cycles`, for critique |
 | Could | Holidays (Christmas, Easter, summer holiday) as their own periods (4.6.4) | to add later |
 | Could | Warning area where forecast stock is below desired (4.2 idea) | not started |
 | Could | Sudden-drop highlight (4.2, MAYBE) | not started |

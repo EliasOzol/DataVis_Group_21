@@ -11,6 +11,8 @@ import { RadarOverview } from "./components/RadarOverview";
 import { TypeRow } from "./components/TypeRow";
 import { CompatibilityRow } from "./components/CompatibilityRow";
 import { SelectionNumbers, type Selection } from "./components/SelectionNumbers";
+import { ExploreView } from "./components/ExploreView";
+import type { Cycle } from "./cycles";
 import { allocatePeriods, btColor, compatRadarValues, stabilityOrder, TEXTURED, type CompatMode } from "./compatibility";
 import type { BloodType, DemoData, FlowMode, Granularity, RecordedDay, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
@@ -45,7 +47,10 @@ export function App({ data }: { data: DemoData }) {
   /** stock line = free (default) or free + quarantined [TEAM, 2026-11-12] */
   const [inclQuarantine, setInclQuarantine] = useState(false);
   /** per blood type (weather reports) or compatibility (SPEC 4.5, own branch) */
-  const [view, setView] = useState<"type" | "compat">("type");
+  const [view, setView] = useState<"type" | "compat" | "explore">("type");
+  /** Explore view (4.6.3 / 4.6.4): circular line charts; which cycle, which blood type */
+  const [cycle, setCycle] = useState<Cycle>("year");
+  const [exploreType, setExploreType] = useState<BloodType | "all">("all");
   const [compatMode, setCompatMode] = useState<CompatMode>("split");
 
   const agg = useMemo(() => {
@@ -255,8 +260,32 @@ export function App({ data }: { data: DemoData }) {
           <div className="seg">
             <button aria-pressed={view === "type"} onClick={() => { setView("type"); setSelection(null); }}>Per blood type</button>
             <button aria-pressed={view === "compat"} onClick={() => { setView("compat"); setSelection(null); }}>Compatibility</button>
+            <button aria-pressed={view === "explore"} onClick={() => { setView("explore"); setSelection(null); }}>Explore</button>
           </div>
         </div>
+        {view === "explore" ? (
+          <>
+            <div className="group">
+              <span className="label">Cycle</span>
+              <div className="seg">
+                {([["week", "Week"], ["year", "Year"], ["season", "Season"]] as const).map(([c, l]) => (
+                  <button key={c} aria-pressed={cycle === c} onClick={() => setCycle(c)}>{l}</button>
+                ))}
+              </div>
+            </div>
+            <div className="group">
+              <span className="label">Blood type</span>
+              <select className="pick" value={exploreType} onChange={(e) => setExploreType(e.target.value as BloodType | "all")}>
+                <option value="all">All types together</option>
+                {BLOOD_TYPES.map((bt) => <option key={bt} value={bt}>{bt}</option>)}
+              </select>
+            </div>
+            <label className="chk" title="Stock counts free + quarantined units">
+              <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
+              Include quarantine
+            </label>
+          </>
+        ) : (<>
         <div className="group">
           <span className="label">Period</span>
           <div className="seg">
@@ -314,6 +343,7 @@ export function App({ data }: { data: DemoData }) {
             </div>
           </div>
         </details>
+        </>)}
         <button className="linkbtn" onClick={reset}>Reset view</button>
       </header>
 
@@ -332,6 +362,9 @@ export function App({ data }: { data: DemoData }) {
         </aside>
 
         <main className="main" ref={mainRef}>
+          {view === "explore" ? (
+            <ExploreView data={data} inclQuarantine={inclQuarantine} cycle={cycle} bloodType={exploreType} />
+          ) : (<>
           <div className="sticky-stack">
           <YearSlider start={start} end={end} value={range}
             onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
@@ -384,6 +417,7 @@ export function App({ data }: { data: DemoData }) {
                   forecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].forecast}
                   flowMode={flowMode} {...panel({ chart: "type", bt })} />
               ))}
+          </>)}
         </main>
       </div>
     </div>
