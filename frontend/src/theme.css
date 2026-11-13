@@ -203,12 +203,9 @@ dl.summary dd { margin: 0; color: var(--ink); }
   display: flex; align-items: center; gap: 10px;
   font-size: 12px; color: var(--ink-2);
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-  padding: 6px 8px 6px 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  padding: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
   animation: zoompop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
-.zoombar-text { display: grid; line-height: 1.25; }
-.zoombar-text strong { color: var(--ink); font-weight: 600; }
-.zoombar-text span { font-size: 11px; color: var(--muted); }
 @keyframes zoompop {
   from { opacity: 0; transform: translate(16px, -6px) scale(0.94); }
   to { opacity: 1; transform: none; }

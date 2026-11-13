@@ -17,12 +17,9 @@ export function ZoomBar({ zoomLabel, onZoomOut }: ZoomProps) {
   if (!zoomLabel) return null;
   return (
     // key = label: a new zoom range replays the slide-in
-    <div className="zoombar" key={zoomLabel} role="status">
-      <div className="zoombar-text">
-        <strong>Zoomed: {zoomLabel}</strong>
-        <span>drag or click to zoom further</span>
-      </div>
-      <button className="backbtn" onClick={onZoomOut} title="Go back to the full window">← Back</button>
+    // only the way back [TEAM, 2026-11-13]; the zoomed range is in the hover title and the Numbers card
+    <div className="zoombar" key={zoomLabel}>
+      <button className="backbtn" onClick={onZoomOut} title={`Zoomed: ${zoomLabel}. Back to the full window`}>← Back</button>
     </div>
   );
 }

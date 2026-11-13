@@ -289,12 +289,8 @@ export function CycleChart(p: Props) {
   return (
     <div className={`card cyclechart${p.expanded ? " expanded" : ""}`}>
       {p.expanded && (
-        <div className="zoombar" role="status">
-          <div className="zoombar-text">
-            <strong>Enlarged: {p.title}</strong>
-            <span>click a {unitName} to pin its numbers</span>
-          </div>
-          <button className="backbtn" onClick={p.onBack} title="Back to the three charts">← Back</button>
+        <div className="zoombar">
+          <button className="backbtn" onClick={p.onBack} title={`Back to the three charts (click a ${unitName} to pin its numbers)`}>← Back</button>
         </div>
       )}
       <div className="rowhead">
