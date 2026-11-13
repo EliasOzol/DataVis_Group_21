@@ -148,7 +148,17 @@ header.bar .asof { color: var(--ink-2); font-size: 13px; }
   display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; padding: 16px;
   align-items: start;
 }
-.side { display: grid; gap: 16px; position: sticky; top: 64px; }
+/* left column (overview + Numbers): fits the screen under the header and scrolls on its own,
+   so the end of the Numbers table is reachable without scrolling the whole page [TEAM, 2026-11-13] */
+.side {
+  display: grid; gap: 16px; align-content: start;
+  position: sticky; top: calc(var(--header-h, 88px) + 16px);
+  max-height: calc(100vh - var(--header-h, 88px) - 32px);
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-gutter: stable; padding-right: 2px;
+}
+/* one scroll area in the side column: its tables do not scroll on their own */
+.side .tablewrap { max-height: none; overflow: visible; }
 .main { display: grid; gap: 12px; min-width: 0; }
 
 .card {
