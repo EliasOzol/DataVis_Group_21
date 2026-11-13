@@ -47,6 +47,8 @@ export function BookingsPanel(p: Props) {
     readout = `Booked ${hh.booked} · cancelled ${hh.cancelled} (${pctText(hh.cancelled, hh.booked)})${hh.estimated ? " · ~ includes est. <5" : ""}`;
   } else if (hd) {
     readout = `DEMO: booked ${hd.booked} · expected cancelled ${Math.round(hd.booked - hd.hi)}–${Math.round(hd.booked - hd.lo)}`;
+  } else if (p.hovered && p.hovered <= p.asOf) {
+    readout = "Booked 0 · cancelled 0 (no bookings that day)";
   }
 
   const tooltip = (d: Date) => {
@@ -67,7 +69,16 @@ export function BookingsPanel(p: Props) {
         <dt><i>Expected cancelled</i></dt><dd><i>{Math.round(f.booked - f.hi)}–{Math.round(f.booked - f.lo)}</i></dd>
       </dl>
     );
-    return null;
+    // no rows that day: in the past that means no bookings (SPEC 3.1, assumption), so show 0s
+    // like the blood-type charts do, instead of "no data" [TEAM, 2026-11-13]
+    if (d <= p.asOf) return (
+      <dl>
+        <dt><Swatch c="var(--booked)" />Booked</dt><dd>0</dd>
+        <dt><Swatch c="var(--surface)" hatch="hatch-cancel" />Cancelled</dt><dd>0</dd>
+        <dt className="muted">no bookings that day</dt><dd></dd>
+      </dl>
+    );
+    return <dl><dt><i>No demo bookings</i></dt><dd></dd></dl>;
   };
 
   return (

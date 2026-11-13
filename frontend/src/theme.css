@@ -293,6 +293,8 @@ select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px soli
   position: sticky; top: var(--header-h, 88px); z-index: 4;
   display: grid; gap: 8px; background: var(--page); padding: 4px 0 8px; margin-top: -4px;
 }
+/* the one shared Back button while zoomed: just below the sticky bar, right side */
+.sticky-stack > .zoom-global { top: calc(100% + 6px); right: 14px; }
 .slider .years { position: relative; height: 22px; }
 .slider .year {
   position: absolute; transform: translateX(-2px); border: 0; background: transparent;

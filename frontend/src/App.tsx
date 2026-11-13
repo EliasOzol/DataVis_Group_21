@@ -245,7 +245,8 @@ export function App({ data }: { data: DemoData }) {
       onBrush: (r: TimeRange | null) => setSelection(r ? { ...k, range: r, granularity: g } : null),
       onClickPeriod: (d: Date) => setSelection({ ...k, range: [d, periodEnd(d, g)], granularity: "day" }),
       onBack: zoom ? clearSelection : undefined,
-      zoomLabel: zoom ? rangeText(zoom.range, g) : undefined,
+      // no Back button per chart: one shared Back under the sticky bar (linked zoom)
+      zoomLabel: undefined,
       onZoomOut: clearSelection,
     };
   };
@@ -437,6 +438,14 @@ export function App({ data }: { data: DemoData }) {
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated, right axis</span>
             <span className="key">vertical line = last recorded day</span>
           </div>
+          )}
+          {/* linked zoom: ONE way back for all charts, pinned under the sticky bar so it is
+              always in reach (TEAM, 2026-11-13: a Back button on every chart looked odd) */}
+          {selection && (
+            <div className="zoombar zoom-global" key={rangeText(selection.range, selG)}>
+              <button className="backbtn" onClick={clearSelection}
+                title={`Zoomed: ${rangeText(selection.range, selG)}. Back to the full time window`}>← Back</button>
+            </div>
           )}
           </div>
 
