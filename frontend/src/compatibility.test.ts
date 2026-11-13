@@ -1,11 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { canGive, compatRadarValues, donorsFor, fairLevel, fullCoverage, recipientsOf, sharedSplit, spikiness, stabilityOrder } from "./compatibility";
+import { allocatePeriods, canGive, compatRadarValues, donorsFor, fairLevel, fullCoverage, recipientsOf, sharedSplit, spikiness, stabilityOrder } from "./compatibility";
 import type { BloodType, RecordedDay } from "./types";
 import { BLOOD_TYPES } from "./types";
 
 // Synthetic numbers only (SPEC rule 4).
 const all = (v: number) => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, v])) as Record<BloodType, number>;
 const sum = (o: Partial<Record<BloodType, number>>) => Object.values(o).reduce((s, v) => s + (v ?? 0), 0);
+
+describe("unchecked types are left out (TEAM 2026-11-13)", () => {
+  const per = (stock: number) => ({ start: new Date(0), stock, usage: 0, donations: 0, estimated: false, stockEst: false, usageEst: false, donationsEst: false });
+  const rec = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, [per(100)]])) as unknown as Parameters<typeof allocatePeriods>[0];
+  const win = [new Date(0), new Date(1)] as const;
+  const inc = new Set<BloodType>(BLOOD_TYPES.filter((bt) => bt !== "O-"));
+  it("all compatible added: O- is no layer anywhere, the rest stays", () => {
+    const [p] = allocatePeriods(rec, all(100), "full", win, inc);
+    expect(p!.alloc["AB+"]["O-"]).toBeUndefined();
+    expect(sum(p!.alloc["AB+"])).toBe(700); // 7 included donors x 100
+  });
+  it("spread evenly: only included stock is shared, left-out group gets nothing", () => {
+    const [p] = allocatePeriods(rec, all(100), "split", win, inc);
+    expect(sum(p!.alloc["O-"])).toBe(0);
+    const totalShared = BLOOD_TYPES.reduce((s, r) => s + sum(p!.alloc[r]), 0);
+    expect(totalShared).toBeCloseTo(700);
+  });
+});
 
 describe("compatibility rules (SPEC 4.5 table)", () => {
   it("matches the table", () => {

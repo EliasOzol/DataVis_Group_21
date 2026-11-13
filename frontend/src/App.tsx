@@ -128,14 +128,15 @@ export function App({ data }: { data: DemoData }) {
   const window = range;
   const recordedMap = useMemo(
     () => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, agg[bt].recorded])) as Record<BloodType, TypePeriod[]>, [agg]);
-  const compatPeriods = useMemo(() => view !== "compat" ? [] : allocatePeriods(recordedMap, desiredMap, compatMode, range),
-    [view, recordedMap, desiredMap, compatMode, range]);
+  // unchecked types are left out of the compatibility view as donors too (TEAM, 2026-11-13)
+  const compatPeriods = useMemo(() => view !== "compat" ? [] : allocatePeriods(recordedMap, desiredMap, compatMode, range, selected),
+    [view, recordedMap, desiredMap, compatMode, range, selected]);
   /** compatibility periods for a chart zoomed in at day level while the page shows weeks / months */
   const compatZoom = useMemo(() => {
     if (view !== "compat" || !selection || selection.chart !== "compat" || selection.granularity === granularity) return null;
     const dayMap = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, aggDay[bt].recorded])) as Record<BloodType, TypePeriod[]>;
-    return allocatePeriods(dayMap, desiredMap, compatMode, selection.range);
-  }, [view, selection, granularity, aggDay, desiredMap, compatMode]);
+    return allocatePeriods(dayMap, desiredMap, compatMode, selection.range, selected);
+  }, [view, selection, granularity, aggDay, desiredMap, compatMode, selected]);
   const lastShown = utcDay.offset(range[1], -1);
   const focus = periodStart(lastShown > asOf ? asOf : lastShown, granularity);
 
@@ -181,7 +182,7 @@ export function App({ data }: { data: DemoData }) {
   const radarAt = hovered ?? focus;
   // In the compatibility view the radar follows the chosen mode (shared split / everything compatible).
   const radar = view === "compat"
-    ? compatRadarValues(recordedMap, desiredMap, compatMode, radarAt)
+    ? compatRadarValues(recordedMap, desiredMap, compatMode, radarAt, selected)
     : radarValues(agg, data, radarAt);
   const radarProps = view === "compat"
     ? {
@@ -443,7 +444,7 @@ export function App({ data }: { data: DemoData }) {
           )}
           {view === "compat"
             ? shownTypes.map((bt) => (
-                <CompatibilityRow key={bt} id={`report-${bt}`} flash={flash === bt} recipient={bt} order={order}
+                <CompatibilityRow key={bt} id={`report-${bt}`} flash={flash === bt} recipient={bt} order={order} included={selected}
                   periods={drilled({ chart: "compat", bt }) ? (compatZoom ?? []) : compatPeriods} mode={compatMode} desired={agg[bt].desired} {...panel({ chart: "compat", bt })} />
               ))
             : shownTypes.map((bt) => (

@@ -21,6 +21,8 @@ interface Props extends ZoomProps {
   recipient: BloodType;
   /** all types, most stable first */
   order: readonly BloodType[];
+  /** blood types switched on in the menu; the others are not drawn as layers (TEAM, 2026-11-13) */
+  included: ReadonlySet<BloodType>;
   periods: readonly AllocatedPeriod[];
   mode: CompatMode;
   desired: number;
@@ -43,7 +45,9 @@ interface Row { start: Date; est: boolean; v: number[]; cum: number[] }
 
 export function CompatibilityRow(p: Props) {
   const allowed = new Set(donorsFor(p.recipient));
-  const layers = p.order.filter((bt) => allowed.has(bt));
+  const layers = p.order.filter((bt) => allowed.has(bt) && p.included.has(bt));
+  /** compatible donors that are switched off in the menu */
+  const leftOut = p.order.filter((bt) => allowed.has(bt) && !p.included.has(bt));
   const rows: Row[] = p.periods.filter((per) => inRange(per.start, p.window)).map((per) => {
     const v = layers.map((d) => per.alloc[p.recipient][d] ?? 0);
     const cum: number[] = [];
@@ -84,7 +88,8 @@ export function CompatibilityRow(p: Props) {
       <div className="rowhead">
         <span>
           <span className="bt">{p.recipient}</span>{" "}
-          <span className="readout">can receive from {layers.length === 8 ? "all 8 types" : layers.join(", ")}</span>
+          <span className="readout">can receive from {layers.length === 8 ? "all 8 types" : layers.join(", ")}
+            {leftOut.length > 0 && ` · not shown (unchecked): ${leftOut.join(", ")}`}</span>
         </span>
         <span className="readout">{readout}</span>
       </div>

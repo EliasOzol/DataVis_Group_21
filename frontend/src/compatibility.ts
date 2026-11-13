@@ -215,13 +215,21 @@ export interface AllocatedPeriod {
 /**
  * Allocation per period, for periods starting in `window` where all 8 types have
  * a stock value (otherwise the period is left out and the chart shows a gap).
+ *
+ * `included`: the blood types switched on in the menu [TEAM, 2026-11-13]. Types left
+ * out give no stock as donors (they disappear as layers in every chart, both modes),
+ * and in "spread evenly" they also get no share as recipients, so the shared stock is
+ * spread over the included groups only.
  */
 export function allocatePeriods(
   recorded: Record<BloodType, readonly TypePeriod[]>,
   desired: Record<BloodType, number>,
   mode: CompatMode,
   window: readonly [Date, Date],
+  included: ReadonlySet<BloodType> = new Set(BLOOD_TYPES),
 ): AllocatedPeriod[] {
+  const inc = (bt: BloodType) => included.has(bt);
+  const desiredIn = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, inc(bt) ? desired[bt] : 0])) as Record<BloodType, number>;
   const byStart = new Map<number, { stock: Partial<Record<BloodType, number>>; est: boolean }>();
   for (const bt of BLOOD_TYPES) {
     for (const p of recorded[bt]) {
@@ -236,12 +244,12 @@ export function allocatePeriods(
   const out: AllocatedPeriod[] = [];
   for (const [k, { stock, est }] of [...byStart.entries()].sort((a, b) => a[0] - b[0])) {
     if (!BLOOD_TYPES.every((bt) => stock[bt] !== undefined)) continue;
-    const s = stock as Record<BloodType, number>;
-    out.push({
-      start: new Date(k),
-      alloc: mode === "split" ? sharedSplit(s, desired) : fullCoverage(s),
-      estimated: est,
-    });
+    // left-out types give no stock
+    const s = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, inc(bt) ? stock[bt]! : 0])) as Record<BloodType, number>;
+    const alloc = mode === "split" ? sharedSplit(s, desiredIn) : fullCoverage(s);
+    // and do not appear as layers at all (not even as a zero layer)
+    for (const r of BLOOD_TYPES) for (const d of BLOOD_TYPES) if (!inc(d)) delete alloc[r][d];
+    out.push({ start: new Date(k), alloc, estimated: est });
   }
   return out;
 }
@@ -257,10 +265,13 @@ export function compatRadarValues(
   desired: Record<BloodType, number>,
   mode: CompatMode,
   at: Date,
+  included: ReadonlySet<BloodType> = new Set(BLOOD_TYPES),
 ): RadarValue[] {
-  const [per] = allocatePeriods(recorded, desired, mode, [at, new Date(at.getTime() + 1)]);
+  const [per] = allocatePeriods(recorded, desired, mode, [at, new Date(at.getTime() + 1)], included);
   return BLOOD_TYPES.map((bt) => {
-    const value = per ? Object.values(per.alloc[bt]).reduce((s, v) => s + (v ?? 0), 0) : null;
+    // a left-out group gets no share in "spread evenly": no value rather than a misleading 0 %
+    const value = per && (mode === "full" || included.has(bt))
+      ? Object.values(per.alloc[bt]).reduce((s, v) => s + (v ?? 0), 0) : null;
     return {
       bloodType: bt,
       value,
