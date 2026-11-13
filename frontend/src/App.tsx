@@ -260,59 +260,11 @@ export function App({ data }: { data: DemoData }) {
       </svg>
 
       <header className="bar" ref={headerRef}>
-        <h1>Blood stock report</h1>
-        <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
-        <span className="badge" title={Object.values(data.notes).join("\n")}>AI first view · forecast &amp; future bookings are DEMO</span>
-        <div className="group">
-          <span className="label">View</span>
-          <div className="seg">
-            <button aria-pressed={view === "type"} onClick={() => { setView("type"); setSelection(null); }}>Per blood type</button>
-            <button aria-pressed={view === "compat"} onClick={() => { setView("compat"); setSelection(null); }}>Compatibility</button>
-            <button aria-pressed={view === "explore"} onClick={() => { setView("explore"); setSelection(null); }}>Explore</button>
-          </div>
-        </div>
-        {view === "explore" ? (
-          <div className="group">
-            <span className="label">Cycle</span>
-            <div className="seg">
-              {([["week", "Week"], ["year", "Year"], ["season", "Season"]] as const).map(([c, l]) => (
-                <button key={c} aria-pressed={cycle === c} onClick={() => setCycle(c)}>{l}</button>
-              ))}
-            </div>
-          </div>
-        ) : (<>
-        <div className="group">
-          <span className="label">Period</span>
-          <div className="seg">
-            {(["day", "week", "month"] as const).map((g) => (
-              <button key={g} aria-pressed={granularity === g} onClick={() => { setGranularity(g); setSelection(null); setHover(null); }}>
-                {g[0]!.toUpperCase() + g.slice(1)}
-              </button>
-            ))}
-          </div>
-        </div>
-        {view === "compat" ? (
-          <div className="group">
-            <span className="label">Compatible stock</span>
-            <div className="seg">
-              <button aria-pressed={compatMode === "split"} onClick={() => setCompatMode("split")}
-                title="Every unit counted once, spread so the worst-off group is as high as possible">Spread evenly</button>
-              <button aria-pressed={compatMode === "full"} onClick={() => setCompatMode("full")}
-                title="All stock of every compatible type added up; the same units appear under several groups">All compatible added</button>
-            </div>
-          </div>
-        ) : (
-          <div className="group">
-            <span className="label">Usage &amp; donations</span>
-            <div className="seg">
-              {(["bar", "line"] as const).map((m) => (
-                <button key={m} aria-pressed={flowMode === m} onClick={() => setFlowMode(m)}>{m === "bar" ? "Bars" : "Lines"}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        </>)}
-        {/* same menu on every page; Explore adds "Show typical" (TEAM, 2026-11-13) */}
+        {/* Two rows in columns [TEAM, 2026-11-13]: title over the menu + Reset view;
+            View over Period (Cycle on Explore); page extras over / under each other. */}
+        <div className="hcol">
+          <h1>Blood stock report</h1>
+          <div className="hrow">
         <details className="dropdown" ref={menuRef}>
           <summary>Stock &amp; blood types · {selected.size}/{BLOOD_TYPES.length}{inclQuarantine ? " · incl. quarantine" : ""}
             {view === "explore" && showTypical ? " · typical" : ""}</summary>
@@ -351,6 +303,68 @@ export function App({ data }: { data: DemoData }) {
           </div>
         </details>
         <button className="linkbtn" onClick={reset}>Reset view</button>
+          </div>
+        </div>
+        <div className="hcol">
+          <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
+          <span className="badge" title={Object.values(data.notes).join("\n")}>AI first view · forecast &amp; future bookings are DEMO</span>
+        </div>
+        <div className="hcol">
+          <div className="group">
+            <span className="label">View</span>
+            <div className="seg">
+              <button aria-pressed={view === "type"} onClick={() => { setView("type"); setSelection(null); }}>Per blood type</button>
+              <button aria-pressed={view === "compat"} onClick={() => { setView("compat"); setSelection(null); }}>Compatibility</button>
+              <button aria-pressed={view === "explore"} onClick={() => { setView("explore"); setSelection(null); }}>Explore</button>
+            </div>
+          </div>
+          {view === "explore" ? (
+            <div className="group">
+              <span className="label">Cycle</span>
+              <div className="seg">
+                {([["week", "Week"], ["year", "Year"], ["season", "Season"]] as const).map(([c, l]) => (
+                  <button key={c} aria-pressed={cycle === c} onClick={() => setCycle(c)}>{l}</button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="group">
+              <span className="label">Period</span>
+              <div className="seg">
+                {(["day", "week", "month"] as const).map((g) => (
+                  <button key={g} aria-pressed={granularity === g} onClick={() => { setGranularity(g); setSelection(null); setHover(null); }}>
+                    {g[0]!.toUpperCase() + g.slice(1)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        {view === "type" && (
+          <div className="hcol">
+            <div className="group">
+              <span className="label">Usage &amp; donations</span>
+              <div className="seg">
+                {(["bar", "line"] as const).map((m) => (
+                  <button key={m} aria-pressed={flowMode === m} onClick={() => setFlowMode(m)}>{m === "bar" ? "Bars" : "Lines"}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+        {view === "compat" && (
+          <div className="hcol">
+            <div className="group">
+              <span className="label">Compatible stock</span>
+              <div className="seg">
+                <button aria-pressed={compatMode === "split"} onClick={() => setCompatMode("split")}
+                  title="Every unit counted once, spread so the worst-off group is as high as possible">Spread evenly</button>
+                <button aria-pressed={compatMode === "full"} onClick={() => setCompatMode("full")}
+                  title="All stock of every compatible type added up; the same units appear under several groups">All compatible added</button>
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
       <div className="layout">

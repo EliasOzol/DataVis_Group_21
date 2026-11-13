@@ -102,6 +102,12 @@ header.bar {
   position: sticky; top: 0; z-index: 5;
 }
 header.bar h1 { font-size: 16px; margin: 0; font-weight: 600; }
+/* header columns: each holds a top-row item and the item right below it */
+header.bar { align-items: flex-start; }
+header.bar .hcol { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+header.bar .hrow { display: flex; align-items: center; gap: 12px; }
+/* same label width in a column, so View and Period (or Cycle) buttons line up */
+header.bar .hcol .group > .label { min-width: 40px; text-align: right; }
 header.bar .asof { color: var(--ink-2); font-size: 13px; }
 .badge {
   font-size: 12px; padding: 2px 8px; border-radius: 999px;
