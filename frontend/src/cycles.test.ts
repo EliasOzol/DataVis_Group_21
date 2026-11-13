@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { cancelSeries, cycleYear, dailySeries, MIN_DAYS, positionOf, typicalProfile, weekLines, yearProfiles, type DailyValue } from "./cycles";
 import type { BloodType, RecordedDay, TypeData } from "./types";
 import { BLOOD_TYPES } from "./types";
@@ -93,18 +93,18 @@ describe("series", () => {
   }])) as Record<BloodType, TypeData>;
 
   it("sums all types and skips days where a type is missing", () => {
-    const s = dailySeries(types, "all", "stock");
+    const s = dailySeries(types, BLOOD_TYPES, "stock");
     expect(s.map((d) => d.value)).toEqual([40, null]);
   });
   it("leaves out stock on days where every type reports 0", () => {
     const zero = Object.fromEntries(BLOOD_TYPES.map((bt): [BloodType, TypeData] => [bt, {
       ...types[bt], recorded: [rec("2024-01-01", 0), rec("2024-01-02", bt === "O+" ? 3 : 0)],
     }])) as Record<BloodType, TypeData>;
-    expect(dailySeries(zero, "O+", "stock").map((d) => d.value)).toEqual([null, 3]);
-    expect(dailySeries(zero, "O+", "usage").map((d) => d.value)).toEqual([1, 1]);
+    expect(dailySeries(zero, ["O+"], "stock").map((d) => d.value)).toEqual([null, 3]);
+    expect(dailySeries(zero, ["O+"], "usage").map((d) => d.value)).toEqual([1, 1]);
   });
   it("keeps the estimated flag", () => {
-    expect(dailySeries(types, "O+", "donations")[0]!.est).toBe(true);
+    expect(dailySeries(types, ["O+"], "donations")[0]!.est).toBe(true);
   });
   it("cancellations as count or % of booked", () => {
     const h = [{ date: "2024-01-01", booked: 200, bookedEst: false, cancelled: 20, cancelledEst: false, byStatus: {} },

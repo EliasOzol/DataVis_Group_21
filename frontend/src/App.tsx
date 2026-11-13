@@ -54,8 +54,10 @@ export function App({ data }: { data: DemoData }) {
   const [view, setView] = useState<"type" | "compat" | "explore">("type");
   /** Explore view (4.6.3 / 4.6.4): circular line charts; which cycle, which blood type */
   const [cycle, setCycle] = useState<Cycle>("year");
-  const [exploreType, setExploreType] = useState<BloodType | "all">("all");
-  const pickExplore = (bt: BloodType) => setExploreType((t) => (t === bt ? "all" : bt));
+  const [showTypical, setShowTypical] = useState(false);
+  /** Explore radar click: show only that type; clicking the only shown type again shows all types */
+  const pickExplore = (bt: BloodType) =>
+    setSelected((s) => (s.size === 1 && s.has(bt) ? new Set(BLOOD_TYPES) : new Set([bt])));
   const [compatMode, setCompatMode] = useState<CompatMode>("split");
 
   const agg = useMemo(() => {
@@ -194,7 +196,7 @@ export function App({ data }: { data: DemoData }) {
     setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
   const reset = () => {
     setSelected(defaultSel); setSelection(null); setGranularity("day"); setFlowMode("bar"); setRange(defaultRange);
-    setInclQuarantine(false); setCompatMode("split");
+    setInclQuarantine(false); setCompatMode("split"); setShowTypical(false);
   };
 
   // rows and table follow the menu order: Rh− first (TEAM, 2026-11-13)
@@ -270,20 +272,14 @@ export function App({ data }: { data: DemoData }) {
           </div>
         </div>
         {view === "explore" ? (
-          <>
-            <div className="group">
-              <span className="label">Cycle</span>
-              <div className="seg">
-                {([["week", "Week"], ["year", "Year"], ["season", "Season"]] as const).map(([c, l]) => (
-                  <button key={c} aria-pressed={cycle === c} onClick={() => setCycle(c)}>{l}</button>
-                ))}
-              </div>
+          <div className="group">
+            <span className="label">Cycle</span>
+            <div className="seg">
+              {([["week", "Week"], ["year", "Year"], ["season", "Season"]] as const).map(([c, l]) => (
+                <button key={c} aria-pressed={cycle === c} onClick={() => setCycle(c)}>{l}</button>
+              ))}
             </div>
-            <label className="chk" title="Stock counts free + quarantined units">
-              <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
-              Include quarantine
-            </label>
-          </>
+          </div>
         ) : (<>
         <div className="group">
           <span className="label">Period</span>
@@ -315,8 +311,11 @@ export function App({ data }: { data: DemoData }) {
             </div>
           </div>
         )}
+        </>)}
+        {/* same menu on every page; Explore adds "Show typical" (TEAM, 2026-11-13) */}
         <details className="dropdown" ref={menuRef}>
-          <summary>Stock &amp; blood types · {selected.size}/{BLOOD_TYPES.length}{inclQuarantine ? " · incl. quarantine" : ""}</summary>
+          <summary>Stock &amp; blood types · {selected.size}/{BLOOD_TYPES.length}{inclQuarantine ? " · incl. quarantine" : ""}
+            {view === "explore" && showTypical ? " · typical" : ""}</summary>
           <div className="menu">
             <div>
               <span className="label">Stock</span>
@@ -325,6 +324,15 @@ export function App({ data }: { data: DemoData }) {
                 Include quarantine
               </label>
             </div>
+            {view === "explore" && (
+              <div>
+                <span className="label">Explore</span>
+                <label className="chk" title="Median per position, with a ring for the middle 50 % of days">
+                  <input type="checkbox" checked={showTypical} onChange={(e) => setShowTypical(e.target.checked)} />
+                  Show typical
+                </label>
+              </div>
+            )}
             <div>
               <span className="label">Blood types</span>
               <div className="types">
@@ -342,18 +350,16 @@ export function App({ data }: { data: DemoData }) {
             </div>
           </div>
         </details>
-        </>)}
         <button className="linkbtn" onClick={reset}>Reset view</button>
       </header>
 
       <div className="layout">
         <aside className="side">
           {view === "explore" ? (
-            // Explore: the overview picks which type the circular charts show (click again = all types)
-            <RadarOverview values={radar} periodLabel={fmt(radarAt)}
-              selected={exploreType === "all" ? new Set(BLOOD_TYPES) : new Set([exploreType])}
-              onOpen={pickExplore} onToggle={pickExplore}
-              hint={exploreType === "all" ? "click a type to show only that type in the charts" : `showing ${exploreType} · click it again for all types`} />
+            // Explore: the charts add up the selected types. Click = only that type (again = all types),
+            // double-click = add / remove, like the other pages.
+            <RadarOverview values={radar} periodLabel={fmt(radarAt)} selected={selected} onOpen={pickExplore} onToggle={toggle}
+              hint="click a type to show only that type in the charts (again for all) · double-click to add / remove it" />
           ) : (
             <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
           )}
@@ -370,7 +376,7 @@ export function App({ data }: { data: DemoData }) {
 
         <main className="main" ref={mainRef}>
           {view === "explore" ? (
-            <ExploreView data={data} inclQuarantine={inclQuarantine} cycle={cycle} bloodType={exploreType} />
+            <ExploreView data={data} inclQuarantine={inclQuarantine} cycle={cycle} types={shownTypes} showTypical={showTypical} />
           ) : (<>
           <div className="sticky-stack">
           <YearSlider start={start} end={end} value={range}

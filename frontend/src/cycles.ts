@@ -157,19 +157,18 @@ export type TypeVar = "stock" | "usage" | "donations";
 
 /**
  * Daily series of one variable for one blood type, or summed over all types
- * ("all"). For "all", a day counts only when every type has a value (a partial
- * sum would look like a drop).
+ * summed over the selected types. A day counts only when every selected type
+ * has a value (a partial sum would look like a drop).
  */
-export function dailySeries(types: Record<BloodType, TypeData>, bt: BloodType | "all", v: TypeVar): DailyValue[] {
+export function dailySeries(types: Record<BloodType, TypeData>, sel: readonly BloodType[], v: TypeVar): DailyValue[] {
   // Stock: a day where EVERY type reports 0 is not a real empty stock (SPEC 3, "some days
   // are all 0's"), so it is left out here; it would pull the averages down. View choice only.
   const noReport = v === "stock" ? allZeroStockDays(types) : new Set<string>();
   const get = (r: RecordedDay) => (noReport.has(r.date) ? null : r[v]);
   const est = (r: RecordedDay) => r[`${v}Est`];
   const parse = (s: string) => new Date(`${s}T00:00:00Z`);
-  if (bt !== "all") return types[bt].recorded.map((r) => ({ date: parse(r.date), value: get(r), est: est(r) }));
   const acc = new Map<string, { sum: number; n: number; est: boolean; missing: boolean }>();
-  for (const t of BLOOD_TYPES) {
+  for (const t of sel) {
     for (const r of types[t].recorded) {
       const c = acc.get(r.date) ?? { sum: 0, n: 0, est: false, missing: false };
       const x = get(r);
@@ -181,7 +180,7 @@ export function dailySeries(types: Record<BloodType, TypeData>, bt: BloodType | 
   }
   return [...acc.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([d, c]) => ({
     date: parse(d),
-    value: c.missing || c.n < BLOOD_TYPES.length ? null : c.sum,
+    value: c.missing || c.n < sel.length ? null : c.sum,
     est: c.est,
   }));
 }
