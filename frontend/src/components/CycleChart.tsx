@@ -93,7 +93,8 @@ function spiralRuns(lines: CycleLine[]): { line: CycleLine; run: YearPoint[] }[]
 export function CycleChart(p: Props) {
   const [ref, width] = useWidth();
   const dark = useDark();
-  const [hover, setHover] = useState<{ pos: number; x: number; y: number } | null>(null);
+  /** hovered position, pointer, and the line nearest the pointer (index), if close enough */
+  const [hover, setHover] = useState<{ pos: number; x: number; y: number; line: number | null } | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   useEffect(() => { if (!p.expanded) setPinned(null); }, [p.expanded]);
   const labels = POSITIONS[p.cycle];
@@ -135,23 +136,29 @@ export function CycleChart(p: Props) {
     return d ? [{ line: l, i, d }] : [];
   }).reverse();
 
-  const tip = hover && !p.expanded && (() => {
+  const hl = hover?.line ?? null;
+  const hint = <div className="muted">{p.expanded ? "click to pin" : "click to enlarge"}</div>;
+  const tip = hover && (() => {
     const rows = at(hover.pos);
     const typ = p.typical?.find((t) => t.pos === hover.pos);
     const typRow = typ && <div>typical (median) <b>{fmt(typ.median)}</b> · middle 50 % {fmt(typ.q1)}–{fmt(typ.q3)}</div>;
     if (many) {
       const vs = rows.map((r) => r.d.mean);
+      const own = hl !== null ? rows.find((r) => r.i === hl) : undefined;
       return (
         <>
-          <div className="tip-h">{posLabel(hover.pos)}</div>
+          <div className="tip-h">{own ? `${posLabel(hover.pos)}, ${own.line.label}` : posLabel(hover.pos)}</div>
+          {own && (
+            <div className="tip-row">
+              <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(own.i)} strokeWidth="3" /></svg>
+              <b>{fmt(own.d.mean)}{own.d.est ? "~" : ""}</b>
+            </div>
+          )}
           {rows.length ? (
-            <>
-              <div>{rows.length} weeks · lowest {fmt(min(vs)!)} · highest {fmt(max(vs)!)}</div>
-              <div>latest ({rows[0]!.line.label}): <b>{fmt(rows[0]!.d.mean)}{rows[0]!.d.est ? "~" : ""}</b></div>
-            </>
+            <div className="muted">all {rows.length} weeks: lowest {fmt(min(vs)!)} · highest {fmt(max(vs)!)}</div>
           ) : <div className="muted">no data</div>}
           {typRow}
-          <div className="muted">click to enlarge</div>
+          {hint}
         </>
       );
     }
@@ -161,17 +168,32 @@ export function CycleChart(p: Props) {
         {p.lines.map((l, i) => {
           const q = l.points.find((d) => d.pos === hover.pos);
           return (
-            <div key={l.id} className="tip-row">
+            <div key={l.id} className="tip-row" style={hl !== null && hl !== i ? { opacity: 0.45 } : undefined}>
               <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg>
               {l.label}: {q ? <><b>{fmt(q.mean)}{q.est ? "~" : ""}</b> <span className="muted">({q.n} d)</span></> : <span className="muted">no data</span>}
             </div>
           );
         })}
         {typRow}
-        <div className="muted">click to enlarge</div>
+        {hint}
       </>
     );
   })();
+
+  /** the line whose value at the hovered position is nearest the pointer's distance
+   *  from the centre (within 12 px), as an index; null = none close enough */
+  const nearestLine = (pos: number, px: number, py: number): number | null => {
+    const pr = Math.hypot(px - c.x, py - c.y);
+    let best: number | null = null;
+    let bestD = 12;
+    p.lines.forEach((l, i) => {
+      const d = l.points.find((q) => q.pos === pos);
+      if (!d) return;
+      const dist = Math.abs(r(d.mean) - pr);
+      if (dist <= bestD) { bestD = dist; best = i; }
+    });
+    return best;
+  };
 
   return (
     <div className={`card cyclechart${p.expanded ? " expanded" : ""}`}>
@@ -225,12 +247,29 @@ export function CycleChart(p: Props) {
               {/* the data: oldest first, so the newest line is drawn on top */}
               {spiralRuns(p.lines).map(({ line: l, run }, k) => (
                 <path key={k} d={linePath(run) ?? ""} fill="none" stroke={colorOf(p.lines.indexOf(l))}
-                  strokeWidth={many ? 1.2 : 2} strokeOpacity={many ? 0.75 : 1} />
+                  strokeWidth={many ? 1.2 : 2} strokeOpacity={hl !== null ? (many ? 0.18 : 0.3) : many ? 0.75 : 1} />
               ))}
               {!many && p.lines.map((l, i) => l.points.map((d) => {
                 const q = pt(d.pos, d.mean);
-                return <circle key={`${l.id}-${d.pos}`} cx={q.x} cy={q.y} r={4} fill={colorOf(i)} stroke="var(--surface)" strokeWidth={2} />;
+                return <circle key={`${l.id}-${d.pos}`} cx={q.x} cy={q.y} r={4} fill={colorOf(i)} stroke="var(--surface)" strokeWidth={2}
+                  opacity={hl !== null && hl !== i ? 0.3 : 1} />;
               }))}
+              {/* highlighted line (nearest the pointer): on top, thicker, with its points */}
+              {hl !== null && p.lines[hl] && (() => {
+                const l = p.lines[hl]!;
+                const cur = hover?.pos;
+                return (
+                  <g style={{ pointerEvents: "none" }}>
+                    {spiralRuns(p.lines).filter((s) => s.line === l).map(({ run }, k) => (
+                      <path key={k} d={linePath(run) ?? ""} fill="none" stroke={colorOf(hl)} strokeWidth={3} />
+                    ))}
+                    {l.points.map((d) => {
+                      const q = pt(d.pos, d.mean);
+                      return <circle key={d.pos} cx={q.x} cy={q.y} r={d.pos === cur ? 6 : 4} fill={colorOf(hl)} stroke="var(--surface)" strokeWidth={2} />;
+                    })}
+                  </g>
+                );
+              })()}
               {p.typical && p.typical.length > 0 && (
                 <>
                   <path d={(p.typical.length === n ? typPath.curve(curveLinearClosed) : typPath)(p.typical) ?? ""}
@@ -248,7 +287,8 @@ export function CycleChart(p: Props) {
                   const px = e.clientX - box.left, py = e.clientY - box.top;
                   let a = Math.atan2(px - c.x, -(py - c.y));
                   if (a < 0) a += 2 * Math.PI;
-                  setHover({ pos: Math.round(a / sector) % n, x: px, y: py });
+                  const pos = Math.round(a / sector) % n;
+                  setHover({ pos, x: px, y: py, line: nearestLine(pos, px, py) });
                 }}
                 onClick={() => {
                   if (!p.expanded) { p.onExpand(); return; }

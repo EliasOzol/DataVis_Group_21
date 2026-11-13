@@ -29,6 +29,10 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
   return [ref, w];
 }
 
+/** order in the blood-type menus: Rh− first (O−, A−, B−, AB−), then Rh+ [TEAM, 2026-11-13].
+ *  Menus only; the radar keeps its fixed axis order (9.6). */
+const MENU_ORDER: BloodType[] = [...BLOOD_TYPES.filter((bt) => bt.endsWith("-")), ...BLOOD_TYPES.filter((bt) => bt.endsWith("+"))];
+
 const GRAN_RANK: Record<Granularity, number> = { day: 0, week: 1, month: 2 };
 const PERIOD_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
 
@@ -277,7 +281,7 @@ export function App({ data }: { data: DemoData }) {
               <span className="label">Blood type</span>
               <select className="pick" value={exploreType} onChange={(e) => setExploreType(e.target.value as BloodType | "all")}>
                 <option value="all">All types together</option>
-                {BLOOD_TYPES.map((bt) => <option key={bt} value={bt}>{bt}</option>)}
+                {MENU_ORDER.map((bt) => <option key={bt} value={bt}>{bt}</option>)}
               </select>
             </div>
             <label className="chk" title="Stock counts free + quarantined units">
@@ -329,15 +333,15 @@ export function App({ data }: { data: DemoData }) {
             <div>
               <span className="label">Blood types</span>
               <div className="types">
-                {BLOOD_TYPES.map((bt) => (
+                {MENU_ORDER.map((bt) => (
                   <label key={bt} className="chk">
                     <input type="checkbox" checked={selected.has(bt)} onChange={() => toggle(bt)} />{bt}
                   </label>
                 ))}
               </div>
               <div className="quick">
-                <button className="linkbtn" onClick={() => setRh("+")}>Rh+</button>
                 <button className="linkbtn" onClick={() => setRh("-")}>Rh−</button>
+                <button className="linkbtn" onClick={() => setRh("+")}>Rh+</button>
                 <button className="linkbtn" onClick={() => setRh("all")}>All</button>
               </div>
             </div>
