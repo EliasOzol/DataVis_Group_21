@@ -245,6 +245,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 3. **Radial line chart to compare periods.** Time goes around the circle (one turn = one year, or one month, or one week), and each period is its own line: for example one line per year with the months around the circle, or one line per week with the weekdays around. Lines that overlap show a repeating pattern; lines that split show a difference. Use it for stock, usage, donations and cancellations.
    - Design risks `[PROPOSAL]`: values far out on the circle look bigger than they are (area grows faster than radius), and exact values are hard to read. Start the radius at 0 (V1) and keep the numbers table next to it. Alternative to try alongside: the same lines on an ordinary straight time axis ("seasonal overlay"), which is easier to read exactly.
    - Few lines: the data has three years, so at most three lines per "one turn = one year" chart.
+   - **Built** `[TEAM, 2026-11-13]` (branch `explore-cycles`), modelled on Ed Hawkins' climate spiral: circular line charts only; the lines are the data (one per year for month / season, one per week with raw daily values for weekday), running on into each other as a spiral, colour light → dark by time. The typical day (median + middle 50 %) is an optional overlay ("Show typical"). Click a chart to enlarge it; enlarged, click a position to pin a table with every line's value there.
 4. **Seasons (winter, spring, summer, autumn) as a variable.** Group the data by season to see if cancellations, no-shows, usage or donations follow a seasonal pattern. Could be a filter or colour in the radial chart, or a small chart per season.
    - `[OPEN]` Which season definition: meteorological (Dec–Feb = winter, Mar–May = spring, Jun–Aug = summer, Sep–Nov = autumn) is the simple choice `[PROPOSAL]`.
    - `[OPEN]` Other calendar variables to consider: holidays (Christmas, Easter, summer holiday), weekday.
@@ -286,7 +287,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 
 ## 5. Visual rules (pending review, one by one)
 
-- **V1.** `[CONFIRMED]` Quantities are shown by position on a shared axis, and count axes start at 0.
+- **V1.** `[CONFIRMED]` Quantities are shown by position on a shared axis, and count axes start at 0. Exception `[TEAM, 2026-11-13]`: line charts (including the circular line charts in Explore) may cut the axis and not start at 0; the cut value is labelled.
 - **V2.** The stock, bookings and usage views share the same time axis and stay aligned.
 - **V3.** Expected (future) values must look different from recorded (past) values, and a forecast is never shown as a solid, exact line.
 - **V4.** Uncertainty from cancellations is always visible when future bookings are shown. Never show expected bookings as one exact number.

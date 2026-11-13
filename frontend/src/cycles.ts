@@ -55,14 +55,28 @@ export interface YearPoint {
   est: boolean;
 }
 
-export interface YearLine {
-  year: number;
+/** One line in a cycle chart: one year (month / season) or one week (weekday). */
+export interface CycleLine {
+  /** year, or start of the week in ms */
+  id: number;
+  label: string;
   points: YearPoint[];
+  /** this line continues the previous one (Dec -> Jan, autumn -> winter, Sun -> Mon),
+   *  so the lines form one spiral */
+  joinsPrev: boolean;
+}
+
+function markJoins(lines: CycleLine[], n: number, consecutive: (a: CycleLine, b: CycleLine) => boolean): CycleLine[] {
+  return lines.map((l, i) => {
+    const prev = lines[i - 1];
+    const joins = !!prev && consecutive(prev, l) && prev.points.at(-1)?.pos === n - 1 && l.points[0]?.pos === 0;
+    return { ...l, joinsPrev: joins };
+  });
 }
 
 /** One line per year: the mean per day at each cycle position (month or season). */
 export function yearProfiles(days: readonly DailyValue[], cycle: Exclude<Cycle, "week">,
-  minDays: Record<Exclude<Cycle, "week">, number> = MIN_DAYS): YearLine[] {
+  minDays: Record<Exclude<Cycle, "week">, number> = MIN_DAYS): CycleLine[] {
   const acc = new Map<number, Map<number, { sum: number; n: number; est: boolean }>>();
   for (const d of days) {
     if (d.value === null) continue;
@@ -76,19 +90,45 @@ export function yearProfiles(days: readonly DailyValue[], cycle: Exclude<Cycle, 
     cell.est ||= d.est;
     byPos.set(p, cell);
   }
-  return [...acc.entries()]
+  const lines = [...acc.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([year, byPos]) => ({
-      year,
+      id: year,
+      label: String(year),
+      joinsPrev: false,
       points: [...byPos.entries()]
         .filter(([, c]) => c.n >= minDays[cycle])
         .sort((a, b) => a[0] - b[0])
         .map(([pos, c]) => ({ pos, mean: c.sum / c.n, n: c.n, est: c.est })),
     }))
     .filter((l) => l.points.length > 0);
+  return markJoins(lines, POSITIONS[cycle].length, (a, b) => b.id === a.id + 1);
 }
 
-export interface WeekPoint {
+const WEEK_MS = 7 * 86_400_000;
+const fmtWeek = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** One line per calendar week (Mon-Sun): the raw daily values, no averaging. */
+export function weekLines(days: readonly DailyValue[]): CycleLine[] {
+  const acc = new Map<number, YearPoint[]>();
+  for (const d of days) {
+    if (d.value === null) continue;
+    const pos = positionOf(d.date, "week");
+    const start = d.date.getTime() - pos * 86_400_000;
+    const pts = acc.get(start) ?? [];
+    pts.push({ pos, mean: d.value, n: 1, est: d.est });
+    acc.set(start, pts);
+  }
+  const lines = [...acc.entries()].sort((a, b) => a[0] - b[0]).map(([start, pts]) => ({
+    id: start,
+    label: `week of ${fmtWeek.format(new Date(start))}`,
+    joinsPrev: false,
+    points: pts.sort((a, b) => a.pos - b.pos),
+  }));
+  return markJoins(lines, 7, (a, b) => b.id - a.id === WEEK_MS);
+}
+
+export interface TypicalPoint {
   pos: number;
   median: number;
   q1: number;
@@ -97,12 +137,12 @@ export interface WeekPoint {
   est: boolean;
 }
 
-/** Typical day per weekday: median and middle 50 % (q1-q3) of all days with data. */
-export function weekProfile(days: readonly DailyValue[]): WeekPoint[] {
-  const by: { v: number[]; est: boolean }[] = POSITIONS.week.map(() => ({ v: [], est: false }));
+/** Typical day per cycle position: median and middle 50 % (q1-q3) of all days with data. */
+export function typicalProfile(days: readonly DailyValue[], cycle: Cycle): TypicalPoint[] {
+  const by: { v: number[]; est: boolean }[] = POSITIONS[cycle].map(() => ({ v: [], est: false }));
   for (const d of days) {
     if (d.value === null) continue;
-    const cell = by[positionOf(d.date, "week")]!;
+    const cell = by[positionOf(d.date, cycle)]!;
     cell.v.push(d.value);
     cell.est ||= d.est;
   }

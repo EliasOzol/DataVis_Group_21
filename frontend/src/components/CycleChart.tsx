@@ -1,28 +1,34 @@
 /**
  * Circular line chart for one variable (SPEC 4.6.3 / 4.6.4), like Ed Hawkins'
- * climate spiral: the cycle goes round the circle (Jan at the top, clockwise).
- * Year / season: one line per year, colour = year on a light -> dark ramp (newest
- * darkest) plus a direct year label (V6). The years run on into each other
- * (Dec -> next Jan, autumn -> next winter), so the lines form one spiral.
- * Week: the typical day (median) as a closed loop, with a flat ring for the
- * middle 50 % of days (not blurred: blur is reserved for forecast, V5).
- * Radius starts at 0 (V1; 4.6.3 design risk); exact numbers in the tooltip.
+ * climate spiral: the cycle goes round the circle (first position at the top,
+ * clockwise) and every line is the data itself: one line per year (month /
+ * season) or one line per week (weekday, raw daily values). Lines run on into
+ * each other (Dec -> Jan, Sun -> Mon), so they form one spiral.
+ * Colour = time, light -> dark (newest darkest). Up to 4 lines: one step each with
+ * a direct label (V6). More lines (weeks): a continuous ramp, thin lines.
+ * The radius does not start at 0: line charts may cut the axis [TEAM, 2026-11-13];
+ * the inner ring is labelled with its value.
+ * "Typical" (optional overlay): median per position + flat ring for the middle 50 %.
+ * Click the chart to enlarge it; enlarged, click a position to pin it in the table.
  */
-import { areaRadial, curveLinearClosed, lineRadial, max, scaleLinear } from "d3";
+import { areaRadial, curveLinearClosed, interpolateLab, lineRadial, max, min, scaleLinear } from "d3";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { POSITIONS, type Cycle, type WeekPoint, type YearLine, type YearPoint } from "../cycles";
+import { POSITIONS, type Cycle, type CycleLine, type TypicalPoint, type YearPoint } from "../cycles";
 
 const SEASON_MONTHS = ["Dec–Feb", "Mar–May", "Jun–Aug", "Sep–Nov"];
-/** ramp slots, oldest -> newest; a chart with n years uses the last n */
+/** ramp slots, oldest -> newest; a chart with n <= 4 lines uses the last n */
 const YEAR_SLOTS = 4;
+/** continuous ramp for many lines (same blue ramp, lightest step clears 2:1) */
+const RAMP = { light: ["#86b6ef", "#0d366b"], dark: ["#184f95", "#b7d3f6"] } as const;
 
 interface Props {
   title: string;
   /** value unit, e.g. "units per day" */
   unit: string;
   cycle: Cycle;
-  lines: YearLine[];
-  week: WeekPoint[];
+  lines: CycleLine[];
+  /** null = typical overlay hidden */
+  typical: TypicalPoint[] | null;
   /** small switch shown in the chart header */
   controls?: ReactNode;
   note?: string;
@@ -30,6 +36,9 @@ interface Props {
   percent?: boolean;
   /** a level (stock), not a count per day: wording only */
   level?: boolean;
+  expanded: boolean;
+  onExpand: () => void;
+  onBack: () => void;
 }
 
 function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
@@ -44,8 +53,16 @@ function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   return [ref, w];
 }
 
-function yearColor(i: number, n: number): string {
-  return `var(--yr-${YEAR_SLOTS - n + i})`;
+function useDark(): boolean {
+  const q = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  const [dark, setDark] = useState(q?.matches ?? false);
+  useEffect(() => {
+    if (!q) return;
+    const f = (e: MediaQueryListEvent) => setDark(e.matches);
+    q.addEventListener("change", f);
+    return () => q.removeEventListener("change", f);
+  }, [q]);
+  return dark;
 }
 
 /** push labels apart vertically so they do not overlap */
@@ -55,11 +72,10 @@ function spread<T extends { y: number }>(items: T[], gap = 12): T[] {
   return s;
 }
 
-/** Each year's line as runs of consecutive positions. The first run is joined to
- *  the end of the previous year when that year ended on the last position
- *  (Dec -> Jan), so the years form one continuous spiral. */
-function spiralRuns(lines: YearLine[], n: number): { year: number; run: YearPoint[] }[] {
-  const out: { year: number; run: YearPoint[] }[] = [];
+/** Each line as runs of consecutive positions; the first run starts at the previous
+ *  line's last point when the line continues it, so the lines form one spiral. */
+function spiralRuns(lines: CycleLine[]): { line: CycleLine; run: YearPoint[] }[] {
+  const out: { line: CycleLine; run: YearPoint[] }[] = [];
   lines.forEach((l, k) => {
     const runs: YearPoint[][] = [];
     for (const d of l.points) {
@@ -68,89 +84,121 @@ function spiralRuns(lines: YearLine[], n: number): { year: number; run: YearPoin
       else runs.push([d]);
     }
     const prevLast = lines[k - 1]?.points.at(-1);
-    const first = runs[0];
-    if (prevLast && first && prevLast.pos === n - 1 && first[0]!.pos === 0 && lines[k - 1]!.year === l.year - 1) {
-      first.unshift(prevLast);
-    }
-    for (const run of runs) out.push({ year: l.year, run });
+    if (l.joinsPrev && prevLast && runs[0]) runs[0].unshift(prevLast);
+    for (const run of runs) out.push({ line: l, run });
   });
   return out;
 }
 
 export function CycleChart(p: Props) {
   const [ref, width] = useWidth();
+  const dark = useDark();
   const [hover, setHover] = useState<{ pos: number; x: number; y: number } | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+  useEffect(() => { if (!p.expanded) setPinned(null); }, [p.expanded]);
   const labels = POSITIONS[p.cycle];
   const n = labels.length;
-  const isWeek = p.cycle === "week";
-  const yMax = (isWeek ? max(p.week, (d) => d.q3) : max(p.lines.flatMap((l) => l.points), (d) => d.mean)) ?? 1;
+  const many = p.lines.length > YEAR_SLOTS;
   const fmt = (v: number) => (p.percent ? `${v.toFixed(1)} %` : v >= 10 ? Math.round(v).toLocaleString("en") : v.toFixed(1));
-  const years = p.lines.map((l) => l.year);
-  const colorOf = (year: number) => yearColor(years.indexOf(year), years.length);
-  const empty = isWeek ? p.week.length === 0 : p.lines.length === 0;
+  const posLabel = (pos: number) => `${labels[pos]}${p.cycle === "season" ? ` (${SEASON_MONTHS[pos]})` : ""}`;
+  const [rampA, rampB] = dark ? RAMP.dark : RAMP.light;
+  const ramp = interpolateLab(rampA, rampB);
+  const colorOf = (i: number) => (many ? ramp(p.lines.length === 1 ? 1 : i / (p.lines.length - 1)) : `var(--yr-${YEAR_SLOTS - p.lines.length + i})`);
+  const empty = p.lines.length === 0;
 
-  // geometry
-  const S = Math.min(width, 380);
+  // radius: fitted to the data, not from 0 (line chart, TEAM 2026-11-13)
+  const vals = [...p.lines.flatMap((l) => l.points.map((d) => d.mean)), ...(p.typical ?? []).flatMap((t) => [t.q1, t.q3])];
+  const lo = min(vals) ?? 0;
+  const hi = max(vals) ?? 1;
+  const pad = (hi - lo || hi || 1) * 0.08;
+  const S = p.expanded ? Math.min(width, 620) : Math.min(width, 380);
   const R = S / 2 - 34;
   const c = { x: width / 2, y: S / 2 };
-  const r = scaleLinear().domain([0, yMax * 1.05]).nice(3).range([0, R]);
+  const r = scaleLinear().domain([Math.max(0, lo - pad), hi + pad]).nice(4).range([R * 0.14, R]);
+  const [d0, d1] = r.domain() as [number, number];
   const ang = (pos: number) => (pos / n) * 2 * Math.PI; // 0 = top, clockwise
   const pt = (pos: number, v: number) => ({ x: Math.sin(ang(pos)) * r(v), y: -Math.cos(ang(pos)) * r(v) });
   const sector = (2 * Math.PI) / n;
-  const weekPath = lineRadial<WeekPoint>().angle((d) => ang(d.pos)).radius((d) => r(d.median));
-  const yearPath = lineRadial<YearPoint>().angle((d) => ang(d.pos)).radius((d) => r(d.mean));
-  const endLabels = spread(p.lines.flatMap((l) => {
+  const linePath = lineRadial<YearPoint>().angle((d) => ang(d.pos)).radius((d) => r(d.mean));
+  const typPath = lineRadial<TypicalPoint>().angle((d) => ang(d.pos)).radius((d) => r(d.median));
+  const endLabels = many ? [] : spread(p.lines.flatMap((l) => {
     const last = l.points.at(-1);
     if (!last) return [];
     const q = pt(last.pos, last.mean);
-    return [{ year: l.year, x: q.x, y: q.y }];
+    return [{ label: l.label, x: q.x, y: q.y }];
   }));
+  const focus = pinned ?? hover?.pos ?? null;
 
-  const tip = hover && (() => {
-    const head = `${labels[hover.pos]}${p.cycle === "season" ? ` (${SEASON_MONTHS[hover.pos]})` : ""}`;
-    if (isWeek) {
-      const w = p.week.find((d) => d.pos === hover.pos);
+  /** values of every line at one position, newest first */
+  const at = (pos: number) => p.lines.flatMap((l, i) => {
+    const d = l.points.find((q) => q.pos === pos);
+    return d ? [{ line: l, i, d }] : [];
+  }).reverse();
+
+  const tip = hover && !p.expanded && (() => {
+    const rows = at(hover.pos);
+    const typ = p.typical?.find((t) => t.pos === hover.pos);
+    const typRow = typ && <div>typical (median) <b>{fmt(typ.median)}</b> · middle 50 % {fmt(typ.q1)}–{fmt(typ.q3)}</div>;
+    if (many) {
+      const vs = rows.map((r) => r.d.mean);
       return (
         <>
-          <div className="tip-h">{head}</div>
-          {w ? (
+          <div className="tip-h">{posLabel(hover.pos)}</div>
+          {rows.length ? (
             <>
-              <div>typical day (median) <b>{fmt(w.median)}{w.est ? "~" : ""}</b></div>
-              <div>middle 50 % of days {fmt(w.q1)}–{fmt(w.q3)}</div>
-              <div className="muted">{w.n} days</div>
+              <div>{rows.length} weeks · lowest {fmt(min(vs)!)} · highest {fmt(max(vs)!)}</div>
+              <div>latest ({rows[0]!.line.label}): <b>{fmt(rows[0]!.d.mean)}{rows[0]!.d.est ? "~" : ""}</b></div>
             </>
           ) : <div className="muted">no data</div>}
+          {typRow}
+          <div className="muted">click to enlarge</div>
         </>
       );
     }
     return (
       <>
-        <div className="tip-h">{head} · {p.level ? "average level" : "average per day"}</div>
-        {p.lines.map((l) => {
+        <div className="tip-h">{posLabel(hover.pos)} · {p.level ? "average level" : "average per day"}</div>
+        {p.lines.map((l, i) => {
           const q = l.points.find((d) => d.pos === hover.pos);
           return (
-            <div key={l.year} className="tip-row">
-              <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(l.year)} strokeWidth="2.5" /></svg>
-              {l.year}: {q ? <><b>{fmt(q.mean)}{q.est ? "~" : ""}</b> <span className="muted">({q.n} d)</span></> : <span className="muted">no data</span>}
+            <div key={l.id} className="tip-row">
+              <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg>
+              {l.label}: {q ? <><b>{fmt(q.mean)}{q.est ? "~" : ""}</b> <span className="muted">({q.n} d)</span></> : <span className="muted">no data</span>}
             </div>
           );
         })}
+        {typRow}
+        <div className="muted">click to enlarge</div>
       </>
     );
   })();
 
   return (
-    <div className="card cyclechart">
+    <div className={`card cyclechart${p.expanded ? " expanded" : ""}`}>
+      {p.expanded && (
+        <div className="zoombar" role="status">
+          <div className="zoombar-text">
+            <strong>Enlarged: {p.title}</strong>
+            <span>click a {p.cycle === "week" ? "weekday" : p.cycle === "year" ? "month" : "season"} to pin its numbers</span>
+          </div>
+          <button className="backbtn" onClick={p.onBack} title="Back to the three charts">← Back</button>
+        </div>
+      )}
       <div className="rowhead">
         <h2>{p.title}</h2>
-        {p.controls}
+        {!p.expanded && p.controls}
       </div>
-      <div className="sub">{isWeek ? "typical day per weekday" : `${p.level ? "average level" : "average per day"}, one line per year`} · {p.unit}</div>
+      <div className="sub">
+        {p.cycle === "week" ? "one line per week, daily values" : `${p.level ? "average level" : "average per day"}, one line per year`} · {p.unit}
+        {d0 > 0 && ` · centre = ${fmt(d0)}, not 0`}
+      </div>
+      {p.expanded && p.controls && <div style={{ margin: "4px 0" }}>{p.controls}</div>}
       <div ref={ref} className="cycleplot" onPointerLeave={() => setHover(null)}>
         {empty ? <div className="muted" style={{ padding: 24 }}>Not enough data.</div> : (
-          <svg width={width} height={S} role="img" aria-label={p.title} style={{ display: "block" }}>
+          <svg width={width} height={S} role="img" aria-label={p.title} style={{ display: "block", cursor: p.expanded ? "pointer" : "zoom-in" }}>
             <g transform={`translate(${c.x},${c.y})`}>
-              {r.ticks(3).filter((t) => t > 0).map((t) => (
+              {/* rings: inner ring = the centre value (axis is cut), then ticks */}
+              {[d0, ...r.ticks(4).filter((t) => t > d0 && t <= d1)].map((t) => (
                 <g key={t}>
                   <circle r={r(t)} fill="none" stroke="var(--grid)" />
                   <text x={3} y={-r(t) - 2} style={{ fontSize: 10 }}>{p.percent ? `${t} %` : t.toLocaleString("en")}</text>
@@ -160,38 +208,39 @@ export function CycleChart(p: Props) {
                 const a = ang(i);
                 return (
                   <g key={l}>
-                    <line x2={Math.sin(a) * R} y2={-Math.cos(a) * R} stroke="var(--grid)" />
-                    <text x={Math.sin(a) * (R + 16)} y={-Math.cos(a) * (R + 16)} dy="0.32em" textAnchor="middle">{l}</text>
+                    <line x1={Math.sin(a) * r(d0)} y1={-Math.cos(a) * r(d0)} x2={Math.sin(a) * R} y2={-Math.cos(a) * R} stroke="var(--grid)" />
+                    <text x={Math.sin(a) * (R + 16)} y={-Math.cos(a) * (R + 16)} dy="0.32em" textAnchor="middle"
+                      style={pinned === i ? { fill: "var(--ink)", fontWeight: 700 } : undefined}>{l}</text>
                   </g>
                 );
               })}
-              {hover && (
-                <path fill="var(--hover)" d={`M0,0 L${Math.sin(ang(hover.pos) - sector / 2) * R},${-Math.cos(ang(hover.pos) - sector / 2) * R}
-                  A${R},${R} 0 0 1 ${Math.sin(ang(hover.pos) + sector / 2) * R},${-Math.cos(ang(hover.pos) + sector / 2) * R} Z`} />
+              {focus !== null && (
+                <path fill="var(--hover)" d={`M0,0 L${Math.sin(ang(focus) - sector / 2) * R},${-Math.cos(ang(focus) - sector / 2) * R}
+                  A${R},${R} 0 0 1 ${Math.sin(ang(focus) + sector / 2) * R},${-Math.cos(ang(focus) + sector / 2) * R} Z`} />
               )}
-              {isWeek ? (
+              {p.typical && p.typical.length > 0 && (
+                <path d={areaRadial<TypicalPoint>().angle((d) => ang(d.pos)).innerRadius((d) => r(d.q1)).outerRadius((d) => r(d.q3))
+                  .curve(curveLinearClosed)(p.typical) ?? ""} fill="var(--band)" />
+              )}
+              {/* the data: oldest first, so the newest line is drawn on top */}
+              {spiralRuns(p.lines).map(({ line: l, run }, k) => (
+                <path key={k} d={linePath(run) ?? ""} fill="none" stroke={colorOf(p.lines.indexOf(l))}
+                  strokeWidth={many ? 1.2 : 2} strokeOpacity={many ? 0.75 : 1} />
+              ))}
+              {!many && p.lines.map((l, i) => l.points.map((d) => {
+                const q = pt(d.pos, d.mean);
+                return <circle key={`${l.id}-${d.pos}`} cx={q.x} cy={q.y} r={4} fill={colorOf(i)} stroke="var(--surface)" strokeWidth={2} />;
+              }))}
+              {p.typical && p.typical.length > 0 && (
                 <>
-                  <path d={areaRadial<WeekPoint>().angle((d) => ang(d.pos)).innerRadius((d) => r(d.q1)).outerRadius((d) => r(d.q3))
-                    .curve(curveLinearClosed)(p.week) ?? ""} fill="var(--band)" />
-                  <path d={(p.week.length === n ? weekPath.curve(curveLinearClosed) : weekPath)(p.week) ?? ""}
-                    fill="none" stroke="var(--stock)" strokeWidth={2} />
-                  {p.week.map((d) => { const q = pt(d.pos, d.median); return <circle key={d.pos} cx={q.x} cy={q.y} r={4} fill="var(--stock)" stroke="var(--surface)" strokeWidth={2} />; })}
-                </>
-              ) : (
-                <>
-                  {/* oldest first, so the newest year is drawn on top */}
-                  {spiralRuns(p.lines, n).map(({ year, run }, i) => (
-                    <path key={i} d={yearPath(run) ?? ""} fill="none" stroke={colorOf(year)} strokeWidth={2} />
-                  ))}
-                  {p.lines.map((l) => l.points.map((d) => {
-                    const q = pt(d.pos, d.mean);
-                    return <circle key={`${l.year}-${d.pos}`} cx={q.x} cy={q.y} r={4} fill={colorOf(l.year)} stroke="var(--surface)" strokeWidth={2} />;
-                  }))}
+                  <path d={(p.typical.length === n ? typPath.curve(curveLinearClosed) : typPath)(p.typical) ?? ""}
+                    fill="none" stroke="var(--stock)" strokeWidth={2.5} />
+                  {p.typical.map((d) => { const q = pt(d.pos, d.median); return <circle key={d.pos} cx={q.x} cy={q.y} r={4} fill="var(--stock)" stroke="var(--surface)" strokeWidth={2} />; })}
                 </>
               )}
               {endLabels.map((e) => (
-                <text key={e.year} x={e.x + 7} y={e.y} dy="0.32em" style={{ fill: "var(--ink-2)" }}
-                  stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">{e.year}</text>
+                <text key={e.label} x={e.x + 7} y={e.y} dy="0.32em" style={{ fill: "var(--ink-2)" }}
+                  stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">{e.label}</text>
               ))}
               <circle r={R + 26} fill="transparent"
                 onPointerMove={(e) => {
@@ -200,33 +249,66 @@ export function CycleChart(p: Props) {
                   let a = Math.atan2(px - c.x, -(py - c.y));
                   if (a < 0) a += 2 * Math.PI;
                   setHover({ pos: Math.round(a / sector) % n, x: px, y: py });
+                }}
+                onClick={() => {
+                  if (!p.expanded) { p.onExpand(); return; }
+                  if (hover) setPinned((q) => (q === hover.pos ? null : hover.pos));
                 }} />
             </g>
           </svg>
         )}
-        {hover && tip && (
+        {tip && hover && (
           <div className="tip" style={{
-            left: hover.x > width - 190 ? hover.x - 14 : hover.x + 14, top: Math.max(0, hover.y - 10),
-            transform: hover.x > width - 190 ? "translateX(-100%)" : undefined,
+            left: hover.x > width - 220 ? hover.x - 14 : hover.x + 14, top: Math.max(0, hover.y - 10),
+            transform: hover.x > width - 220 ? "translateX(-100%)" : undefined,
           }}>{tip}</div>
         )}
       </div>
       <div className="legend" style={{ marginTop: 4 }}>
-        {isWeek ? (
-          <>
-            <span className="key"><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>typical day (median)</span>
-            <span className="key"><svg width="14" height="10"><rect width="14" height="10" fill="var(--band)" /></svg>middle 50 % of days</span>
-          </>
-        ) : (
-          <>
-            {years.map((y) => (
-              <span key={y} className="key"><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke={colorOf(y)} strokeWidth="2.5" /></svg>{y}</span>
-            ))}
-            {p.cycle === "season" && <span className="key">winter = Dec of the year before + Jan–Feb</span>}
-          </>
-        )}
+        {many ? (
+          <span className="key">
+            {p.lines[0]!.label.replace("week of ", "")}
+            <svg width="80" height="8"><defs><linearGradient id={`g-${p.title.length}-${p.lines.length}`}>
+              <stop offset="0" stopColor={colorOf(0)} /><stop offset="1" stopColor={colorOf(p.lines.length - 1)} />
+            </linearGradient></defs><rect width="80" height="8" rx="2" fill={`url(#g-${p.title.length}-${p.lines.length})`} /></svg>
+            {p.lines.at(-1)!.label.replace("week of ", "")} · {p.lines.length} weeks, newest darkest
+          </span>
+        ) : p.lines.map((l, i) => (
+          <span key={l.id} className="key"><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg>{l.label}</span>
+        ))}
+        {p.typical && <span className="key"><svg width="18" height="10"><rect width="18" height="10" fill="var(--band)" /><line x1="0" x2="18" y1="5" y2="5" stroke="var(--stock)" strokeWidth="2.5" /></svg>typical (median, middle 50 %)</span>}
+        {p.cycle === "season" && <span className="key">winter = Dec of the year before + Jan–Feb</span>}
       </div>
       {p.note && <p className="sub" style={{ margin: "4px 0 0" }}>{p.note}</p>}
+      {p.expanded && valuesTable()}
     </div>
   );
+
+  /** enlarged: every line's value at the pinned (or hovered) position */
+  function valuesTable() {
+    if (focus === null) return <p className="sub" style={{ marginTop: 8 }}>Hover or click a {p.cycle === "week" ? "weekday" : p.cycle === "year" ? "month" : "season"} to see every value there.</p>;
+    const rows = at(focus);
+    const typ = p.typical?.find((t) => t.pos === focus);
+    return (
+      <div style={{ marginTop: 8 }}>
+        <h2>{posLabel(focus)}{pinned !== null ? " (pinned)" : ""} · {rows.length} {many ? "weeks" : "years"}</h2>
+        <div className="tablewrap">
+          <table className="nums">
+            <thead><tr><th>{many ? "Week" : "Year"}</th><th></th><th>{many ? "Value that day" : p.level ? "Average level" : "Average per day"}</th>{!many && <th>Days</th>}</tr></thead>
+            <tbody>
+              {typ && <tr><td><b>typical</b></td><td>median · middle 50 %</td><td><b>{fmt(typ.median)}</b> · {fmt(typ.q1)}–{fmt(typ.q3)}</td>{!many && <td>{typ.n}</td>}</tr>}
+              {rows.map(({ line: l, i, d }) => (
+                <tr key={l.id}>
+                  <td>{l.label}</td>
+                  <td><svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg></td>
+                  <td>{fmt(d.mean)}{d.est ? " ~" : ""}</td>
+                  {!many && <td>{d.n}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
 }

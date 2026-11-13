@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancelSeries, cycleYear, dailySeries, MIN_DAYS, positionOf, weekProfile, yearProfiles, type DailyValue } from "./cycles";
+import { cancelSeries, cycleYear, dailySeries, MIN_DAYS, positionOf, typicalProfile, weekLines, yearProfiles, type DailyValue } from "./cycles";
 import type { BloodType, RecordedDay, TypeData } from "./types";
 import { BLOOD_TYPES } from "./types";
 
@@ -44,7 +44,11 @@ describe("yearProfiles", () => {
   });
   it("winter joins December with the following Jan-Feb", () => {
     const lines = yearProfiles(days("2023-12-01", 91, () => 2), "season");
-    expect(lines).toEqual([{ year: 2024, points: [{ pos: 0, mean: 2, n: 91, est: false }] }]);
+    expect(lines).toEqual([{ id: 2024, label: "2024", joinsPrev: false, points: [{ pos: 0, mean: 2, n: 91, est: false }] }]);
+  });
+  it("a year continues the previous one when Dec is followed by Jan", () => {
+    const lines = yearProfiles(days("2024-01-01", 731, () => 1), "year");
+    expect(lines.map((l) => [l.id, l.joinsPrev])).toEqual([[2024, false], [2025, true]]);
   });
   it("ignores missing values", () => {
     const lines = yearProfiles(days("2024-01-01", 31, (_, i) => (i % 2 ? null : 4)), "year");
@@ -52,12 +56,29 @@ describe("yearProfiles", () => {
   });
 });
 
-describe("weekProfile", () => {
+describe("typicalProfile", () => {
   it("median and quartiles per weekday", () => {
     // Mondays 2024-01-01 .. : values 1..5
     const vals = days("2024-01-01", 35, (d, i) => (d.getUTCDay() === 1 ? i / 7 + 1 : null));
-    const p = weekProfile(vals);
+    const p = typicalProfile(vals, "week");
     expect(p).toEqual([{ pos: 0, median: 3, q1: 2, q3: 4, n: 5, est: false }]);
+  });
+});
+
+describe("weekLines", () => {
+  it("one line per Mon-Sun week with the raw values, joined into a spiral", () => {
+    // Wed 2024-01-03 .. Sun 2024-01-14: a partial week, then a full week
+    const lines = weekLines(days("2024-01-03", 12, (_, i) => i));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]!.points.map((p) => [p.pos, p.mean])).toEqual([[2, 0], [3, 1], [4, 2], [5, 3], [6, 4]]);
+    expect(lines[1]!.points).toHaveLength(7);
+    expect(lines[1]!.joinsPrev).toBe(true);
+    expect(lines[1]!.label).toBe("week of 08 Jan 2024");
+  });
+  it("does not join across a missing week", () => {
+    const a = days("2024-01-01", 7, () => 1);
+    const b = days("2024-01-15", 7, () => 1);
+    expect(weekLines([...a, ...b]).map((l) => l.joinsPrev)).toEqual([false, false]);
   });
 });
 
