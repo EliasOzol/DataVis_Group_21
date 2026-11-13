@@ -114,10 +114,8 @@ export function App({ data }: { data: DemoData }) {
     return [a < start ? start : a, b > end ? end : b];
   }, [asOf, start, end]);
   /** two-knob slider: the visible time window */
+  /** one time window for all pages: it stays when switching between them [TEAM, 2026-11-13] */
   const [range, setRange] = useState<TimeRange>(defaultRange);
-  /** Explore has its own time window [TEAM, 2026-11-13]; it starts on all years, because the
-   *  latest-weeks window of the other pages would leave the month / season circles almost empty */
-  const [exploreRange, setExploreRange] = useState<TimeRange>([start, end]);
   /** blood type to scroll to after a radar click */
   const [jumpTo, setJumpTo] = useState<BloodType | null>(null);
   const [flash, setFlash] = useState<BloodType | null>(null);
@@ -392,11 +390,11 @@ export function App({ data }: { data: DemoData }) {
           {view === "explore" ? (
             <>
               <div className="sticky-stack">
-                <YearSlider start={start} end={end} value={exploreRange} onChange={setExploreRange}
-                  onReset={() => setExploreRange(defaultRange)} />
+                <YearSlider start={start} end={end} value={range}
+                  onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
               </div>
               <ExploreView data={data} inclQuarantine={inclQuarantine} cycle={cycle} types={shownTypes}
-                showTypical={showTypical} range={exploreRange} />
+                showTypical={showTypical} range={range} />
             </>
           ) : (<>
           <div className="sticky-stack">
