@@ -44,7 +44,9 @@
   --yr-1: #5598e7;
   --yr-2: #256abf;
   --yr-3: #104281;
-  --band: rgba(11, 11, 11, 0.1); /* middle 50 % of days: flat, not blurred (V5) */
+  /* Explore "typical" overlay: orange, the CVD-safe partner of the blue year / week lines */
+  --typical: #eb6834;
+  --typical-band: rgba(235, 104, 52, 0.18); /* middle 50 % of days: flat, not blurred (V5) */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -81,7 +83,8 @@
     --yr-1: #256abf;
     --yr-2: #3987e5;
     --yr-3: #86b6ef;
-    --band: rgba(255, 255, 255, 0.12);
+    --typical: #d95926;
+    --typical-band: rgba(217, 89, 38, 0.25);
   }
 }
 
@@ -128,6 +131,14 @@ header.bar .asof { color: var(--ink-2); font-size: 13px; }
   padding: 3px 8px; cursor: pointer; font-size: 12px;
 }
 .linkbtn:hover { background: var(--hover); }
+/* on / off button (Explore: Show typical) */
+.togglebtn {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--border); background: transparent; border-radius: 6px;
+  padding: 4px 10px; cursor: pointer; font-size: 13px;
+}
+.togglebtn:hover { background: var(--hover); }
+.togglebtn[aria-pressed="true"] { border-color: var(--typical); background: var(--typical-band); font-weight: 600; }
 
 .layout {
   display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; padding: 16px;

@@ -266,8 +266,7 @@ export function App({ data }: { data: DemoData }) {
           <h1>Blood stock report</h1>
           <div className="hrow">
         <details className="dropdown" ref={menuRef}>
-          <summary>Stock &amp; blood types · {selected.size}/{BLOOD_TYPES.length}{inclQuarantine ? " · incl. quarantine" : ""}
-            {view === "explore" && showTypical ? " · typical" : ""}</summary>
+          <summary>Stock &amp; blood types · {selected.size}/{BLOOD_TYPES.length}{inclQuarantine ? " · incl. quarantine" : ""}</summary>
           <div className="menu">
             <div>
               <span className="label">Stock</span>
@@ -276,15 +275,6 @@ export function App({ data }: { data: DemoData }) {
                 Include quarantine
               </label>
             </div>
-            {view === "explore" && (
-              <div>
-                <span className="label">Explore</span>
-                <label className="chk" title="Median per position, with a ring for the middle 50 % of days">
-                  <input type="checkbox" checked={showTypical} onChange={(e) => setShowTypical(e.target.checked)} />
-                  Show typical
-                </label>
-              </div>
-            )}
             <div>
               <span className="label">Blood types</span>
               <div className="types">
@@ -302,6 +292,14 @@ export function App({ data }: { data: DemoData }) {
             </div>
           </div>
         </details>
+        {/* Explore only: its own toggle beside the menu, not inside it (TEAM, 2026-11-13) */}
+        {view === "explore" && (
+          <button className="togglebtn" aria-pressed={showTypical} onClick={() => setShowTypical((v) => !v)}
+            title="Median per position, with a ring for the middle 50 % of days">
+            <svg width="16" height="8" aria-hidden="true"><line x1="0" x2="16" y1="4" y2="4" stroke="var(--typical)" strokeWidth="3" /></svg>
+            Show typical
+          </button>
+        )}
         <button className="linkbtn" onClick={reset}>Reset view</button>
           </div>
         </div>

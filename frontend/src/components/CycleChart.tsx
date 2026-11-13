@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Circular line chart for one variable (SPEC 4.6.3 / 4.6.4), like Ed Hawkins'
  * climate spiral: the cycle goes round the circle (first position at the top,
  * clockwise) and every line is the data itself: one line per year (month /
@@ -163,7 +163,7 @@ export function CycleChart(p: Props) {
         <>
           <div className="tip-h">{posLabel(hover.pos)}, typical</div>
           <div className="tip-row">
-            <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke="var(--stock)" strokeWidth="3" /></svg>
+            <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke="var(--typical)" strokeWidth="3" /></svg>
             median <b>{fmt(typ.median)}{typ.est ? "~" : ""}</b>
           </div>
           <div>usual spread {spreadOf(typ)}</div>
@@ -281,7 +281,7 @@ export function CycleChart(p: Props) {
               )}
               {p.typical && p.typical.length > 0 && (
                 <path d={areaRadial<TypicalPoint>().angle((d) => ang(d.pos)).innerRadius((d) => r(d.q1)).outerRadius((d) => r(d.q3))
-                  .curve(curveLinearClosed)(p.typical) ?? ""} fill="var(--band)" />
+                  .curve(curveLinearClosed)(p.typical) ?? ""} fill="var(--typical-band)" />
               )}
               {/* the data: oldest first, so the newest line is drawn on top */}
               {spiralRuns(p.lines).map(({ line: l, run }, k) => (
@@ -312,10 +312,10 @@ export function CycleChart(p: Props) {
               {p.typical && p.typical.length > 0 && (
                 <>
                   <path d={(p.typical.length === n ? typPath.curve(curveLinearClosed) : typPath)(p.typical) ?? ""}
-                    fill="none" stroke="var(--stock)" strokeWidth={typHl ? 4 : 2.5} strokeOpacity={hl !== null ? 0.35 : 1} />
+                    fill="none" stroke="var(--typical)" strokeWidth={typHl ? 4 : 2.5} strokeOpacity={hl !== null ? 0.35 : 1} />
                   {p.typical.map((d) => {
                     const q = pt(d.pos, d.median);
-                    return <circle key={d.pos} cx={q.x} cy={q.y} r={typHl && d.pos === hover?.pos ? 6 : 4} fill="var(--stock)"
+                    return <circle key={d.pos} cx={q.x} cy={q.y} r={typHl && d.pos === hover?.pos ? 6 : 4} fill="var(--typical)"
                       stroke="var(--surface)" strokeWidth={2} opacity={hl !== null ? 0.35 : 1} />;
                   })}
                 </>
@@ -359,7 +359,7 @@ export function CycleChart(p: Props) {
         ) : p.lines.map((l, i) => (
           <span key={l.id} className="key"><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg>{l.label}</span>
         ))}
-        {p.typical && <span className="key"><svg width="18" height="10"><rect width="18" height="10" fill="var(--band)" /><line x1="0" x2="18" y1="5" y2="5" stroke="var(--stock)" strokeWidth="2.5" /></svg>typical (median, middle 50 %)</span>}
+        {p.typical && <span className="key"><svg width="18" height="10"><rect width="18" height="10" fill="var(--typical-band)" /><line x1="0" x2="18" y1="5" y2="5" stroke="var(--typical)" strokeWidth="2.5" /></svg>typical (median, middle 50 %)</span>}
         {p.cycle === "season" && <span className="key">winter = Dec of the year before + Jan–Feb</span>}
       </div>
       {p.note && <p className="sub" style={{ margin: "4px 0 0" }}>{p.note}</p>}
