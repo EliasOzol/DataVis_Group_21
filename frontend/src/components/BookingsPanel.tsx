@@ -7,7 +7,7 @@
  * never one exact number (V4).
  */
 import { max, scaleLinear } from "d3";
-import { groupedBars, inRange, periodEnd } from "../data";
+import { cancelShare, groupedBars, inRange, periodEnd } from "../data";
 import type { BookingHistoryPeriod, BookingPeriod, Granularity, TimeRange } from "../types";
 import { TimePanel } from "./TimePanel";
 import { Swatch } from "./TypeRow";
@@ -28,7 +28,11 @@ interface Props extends ZoomProps {
 }
 
 const GAP = 2; // surface gap between the kept and the cancelled segment
-const pctText = (c: number, b: number) => (b > 0 ? `${Math.round((100 * c) / b)} %` : "–");
+/** cancelled as % of all bookings made (booked + cancelled): never over 100 % */
+const pctText = (c: number, b: number) => {
+  const s = cancelShare(c, b);
+  return s === null ? "–" : `${Math.round(s)} %`;
+};
 
 export function BookingsPanel(p: Props) {
   const hist = p.history.filter((d) => inRange(d.start, p.window));

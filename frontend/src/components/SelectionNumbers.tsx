@@ -4,7 +4,7 @@
  * all-types table while a selection exists.
  */
 import { utcFormat } from "d3";
-import { inRange } from "../data";
+import { cancelShare, inRange } from "../data";
 import type { AllocatedPeriod, CompatMode } from "../compatibility";
 import type { BloodType, BookingHistoryPeriod, BookingPeriod, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
 
@@ -104,12 +104,12 @@ export function SelectionNumbers(p: Props) {
       <>
         <div className="tablewrap">
           <table className="nums">
-            <thead><tr><th>Period</th><th>Booked</th><th>Cancelled</th><th>% cancelled</th></tr></thead>
+            <thead><tr><th>Period</th><th>Booked</th><th>Cancelled</th><th title="Cancelled ÷ (booked + cancelled)">% cancelled</th></tr></thead>
             <tbody>
               {hist.map((b) => (
                 <tr key={b.start.getTime()} style={hoverStyle(b.start)}>
                   <td>{f(b.start)}</td><td>{b.booked}</td><td>{b.cancelled}{b.estimated ? " ~" : ""}</td>
-                  <td>{b.booked > 0 ? pctOf(b.cancelled, b.booked) : "–"}</td>
+                  <td>{(() => { const s = cancelShare(b.cancelled, b.booked); return s === null ? "–" : `${Math.round(s)} %`; })()}</td>
                 </tr>
               ))}
               {demo.map((b) => (

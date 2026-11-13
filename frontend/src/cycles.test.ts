@@ -112,10 +112,12 @@ describe("series", () => {
   it("keeps the estimated flag", () => {
     expect(dailySeries(types, ["O+"], "donations")[0]!.est).toBe(true);
   });
-  it("cancellations as count or % of booked", () => {
-    const h = [{ date: "2024-01-01", booked: 200, bookedEst: false, cancelled: 20, cancelledEst: false, byStatus: {} },
-      { date: "2024-01-02", booked: 0, bookedEst: false, cancelled: 0, cancelledEst: false, byStatus: {} }];
-    expect(cancelSeries(h, "count").map((d) => d.value)).toEqual([20, 0]);
-    expect(cancelSeries(h, "share").map((d) => d.value)).toEqual([10, null]);
+  it("cancellations as count or % of all bookings (booked + cancelled)", () => {
+    const h = [{ date: "2024-01-01", booked: 180, bookedEst: false, cancelled: 20, cancelledEst: false, byStatus: {} },
+      { date: "2024-01-02", booked: 0, bookedEst: false, cancelled: 0, cancelledEst: false, byStatus: {} },
+      // more cancelled than booked (happens on 12 real days): still at most 100 %
+      { date: "2024-01-03", booked: 10, bookedEst: false, cancelled: 30, cancelledEst: false, byStatus: {} }];
+    expect(cancelSeries(h, "count").map((d) => d.value)).toEqual([20, 0, 30]);
+    expect(cancelSeries(h, "share").map((d) => d.value)).toEqual([10, null, 75]);
   });
 });

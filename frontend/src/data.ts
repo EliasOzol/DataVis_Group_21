@@ -159,6 +159,17 @@ export function inRange(d: Date, r: TimeRange): boolean {
   return d >= r[0] && d < r[1];
 }
 
+/**
+ * Cancelled as % of all bookings made (booked + cancelled), so it never passes 100 %.
+ * "booket" seems to exclude cancellations already: 12 recorded days have more cancelled
+ * than booked, which made cancelled / booked go over 100 % (SPEC 3.1, open question 3).
+ * null when there were no bookings.
+ */
+export function cancelShare(cancelled: number, booked: number): number | null {
+  const all = booked + cancelled;
+  return all > 0 ? (100 * cancelled) / all : null;
+}
+
 /** Summary of one series of (period, value) points over a selected range. */
 export interface RangeSummary {
   periods: number;

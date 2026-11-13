@@ -80,9 +80,9 @@ export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypic
         controls={<Switch value={flow} onChange={setFlow} options={[["usage", "Used"], ["donations", "Donated"]]} />} />
     ),
     cancel: (
-      <CycleChart key="cancel" title="Cancelled bookings · all types" unit={cancelAs === "count" ? "per booking day" : "% of booked, per booking day"}
+      <CycleChart key="cancel" title="Cancelled bookings · all types" unit={cancelAs === "count" ? "per booking day" : "% of all bookings (booked + cancelled), per booking day"}
         percent={cancelAs === "share"} {...common("cancel", cancels)}
-        controls={<Switch value={cancelAs} onChange={setCancelAs} options={[["count", "Count"], ["share", "% of booked"]]} />}
+        controls={<Switch value={cancelAs} onChange={setCancelAs} options={[["count", "Count"], ["share", "% cancelled"]]} />}
         note="All blood types together, from 2024. Cancelled = Aflyst + Sent aflyst + Udeblevet (meanings not confirmed). Booking days only (mostly Mon–Thu)." />
     ),
   };

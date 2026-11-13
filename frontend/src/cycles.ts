@@ -8,6 +8,7 @@
  * belongs to winter 2024 together with Jan-Feb 2024.
  */
 import { quantile } from "d3";
+import { cancelShare } from "./data";
 import type { BloodType, BookingHistoryDay, RecordedDay, TypeData } from "./types";
 import { BLOOD_TYPES } from "./types";
 
@@ -208,11 +209,12 @@ export function allZeroStockDays(types: Record<BloodType, TypeData>): Set<string
   return new Set([...seen.entries()].filter(([d, n]) => n === BLOOD_TYPES.length && !nonZero.has(d)).map(([d]) => d));
 }
 
-/** Cancellations per booking day (all blood types together), as a count or % of booked. */
+/** Cancellations per booking day (all blood types together), as a count or as % of all
+ *  bookings made (booked + cancelled, never over 100 %; see cancelShare in data.ts). */
 export function cancelSeries(history: readonly BookingHistoryDay[], as: "count" | "share"): DailyValue[] {
   return history.map((h) => ({
     date: new Date(`${h.date}T00:00:00Z`),
-    value: as === "count" ? h.cancelled : h.booked > 0 ? (100 * h.cancelled) / h.booked : null,
+    value: as === "count" ? h.cancelled : cancelShare(h.cancelled, h.booked),
     est: h.cancelledEst || (as === "share" && h.bookedEst),
   }));
 }

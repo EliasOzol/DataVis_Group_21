@@ -100,6 +100,7 @@ Raw files live in `Backend/Raw data/` and are committed to the team's git reposi
   | Aflyst pga. udmelding | cancelled because the donor left the register | always <5 |
 
 - **Link to donations** `[checked]`: on days that exist in both files, recorded donations (tappehistorik, summed over blood types) are about 96 % of "booket" (median; correlation 0.96). This suggests "booket" counts bookings that still stand on the day, with cancellations already removed `[ASSUMPTION, OPEN: confirm with Sabina]`. If true, the section 7 formula bookings × (1 − cancellation rate) would subtract cancellations twice.
+- **Cancellation %** `[TEAM, 2026-11-13]`: shown as cancelled ÷ (booked + cancelled), i.e. % of all bookings made, so it can never pass 100 %. Cancelled ÷ booked went over 100 % on 12 recorded days, which supports the reading that "booket" already excludes cancellations (open question 3, still to confirm with Sabina).
 - `[OPEN]` Which statuses count as "cancellations" for the uncertainty band (Aflyst, Sent aflyst, Udeblevet, rebookings?).
 - `[OPEN]` Bookings are not split by blood type. How to connect them to the per-type stock view.
 
