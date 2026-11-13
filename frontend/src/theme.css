@@ -237,7 +237,8 @@ select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px soli
   animation: zoompop 0.2s ease-out both;
 }
 .dropdown .menu .label { color: var(--muted); font-size: 12px; display: block; margin-bottom: 4px; }
-.dropdown .types { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 12px; }
+/* one column per group (O, A, B, AB), Rh− above Rh+ */
+.dropdown .types { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 4px 12px; justify-content: start; }
 .dropdown .quick { display: flex; gap: 6px; margin-top: 6px; }
 /* dropdown with one-choice options (Compatibility: compatible stock) */
 .dropdown .menu.options { gap: 4px; padding: 6px; width: 290px; }

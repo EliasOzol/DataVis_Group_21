@@ -29,9 +29,9 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
   return [ref, w];
 }
 
-/** order in the blood-type menus: Rh− first (O−, A−, B−, AB−), then Rh+ [TEAM, 2026-11-13].
- *  Menus only; the radar keeps its fixed axis order (9.6). */
-const MENU_ORDER: BloodType[] = [...BLOOD_TYPES.filter((bt) => bt.endsWith("-")), ...BLOOD_TYPES.filter((bt) => bt.endsWith("+"))];
+/** order of the charts, the Numbers table and the menus [TEAM, 2026-11-13]: by group O, A, B, AB,
+ *  and Rh− before Rh+ inside each group. The radar keeps its fixed axis order (9.6). */
+const MENU_ORDER: BloodType[] = ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"];
 
 const GRAN_RANK: Record<Granularity, number> = { day: 0, week: 1, month: 2 };
 const PERIOD_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };

@@ -32,7 +32,8 @@ export function DataTable(p: Props) {
       desired: a.desired,
     }));
     return [...rec, ...fc];
-  }).sort((a, b) => a.start.getTime() - b.start.getTime() || a.bt.localeCompare(b.bt));
+  // within a period, rows follow the order of `types` (O, A, B, AB; − before +), not the alphabet
+  }).sort((a, b) => a.start.getTime() - b.start.getTime() || p.types.indexOf(a.bt) - p.types.indexOf(b.bt));
   const bk = [
     ...p.history.filter((b) => inRange(b.start, p.range)).map((b) => ({
       key: `h-${b.start.getTime()}`, start: b.start, demo: false, booked: String(b.booked),
