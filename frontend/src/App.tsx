@@ -145,7 +145,8 @@ export function App({ data }: { data: DemoData }) {
     [view, recordedMap, desiredMap, compatMode, range, selected]);
   /** compatibility periods for a chart zoomed in at day level while the page shows weeks / months */
   const compatZoom = useMemo(() => {
-    if (view !== "compat" || !selection || selection.chart !== "compat" || selection.granularity === granularity) return null;
+    // linked zoom: also when the range was selected on the bookings chart
+    if (view !== "compat" || !selection || selection.granularity === granularity) return null;
     const dayMap = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, aggDay[bt].recorded])) as Record<BloodType, TypePeriod[]>;
     return allocatePeriods(dayMap, desiredMap, compatMode, selection.range, selected);
   }, [view, selection, granularity, aggDay, desiredMap, compatMode, selected]);
@@ -224,14 +225,15 @@ export function App({ data }: { data: DemoData }) {
   };
   const rangeLabel = hovered ? fmt(hovered) : `${fmt(focus)}${focus.getTime() === periodStart(asOf, granularity).getTime() ? " (latest)" : ""}`;
   /**
-   * Props for one chart. A drag selects a range on that chart only: it zooms in
-   * (its own window) and the table shows that type. A click on one period zooms in
-   * on it; at week / month the zoomed chart then shows its days (4.6.7). The way
-   * back is the "← Back" arrow or "Show full window" (4.6.10).
+   * Props for one chart. A drag (or a click on one period) on any chart zooms ALL charts
+   * on the page to that range [TEAM, 2026-11-13: linked zoom; before, only the chart you
+   * dragged on zoomed]. The Numbers card shows the chart the range was selected on. At
+   * week / month a click shows the days of that period (4.6.7). "← Back" on any chart
+   * zooms them all out again (4.6.10).
    */
   type ChartKey = { chart: "type" | "compat"; bt: BloodType } | { chart: "bookings" };
-  const keyOf = (k: ChartKey) => (k.chart === "bookings" ? "bookings" : `${k.chart}-${k.bt}`);
-  const zoomOf = (k: ChartKey) => (selection !== null && keyOf(selection) === keyOf(k) ? selection : null);
+  /** linked zoom: every chart follows the current selection */
+  const zoomOf = (_k: ChartKey) => selection;
   const panel = (k: ChartKey) => {
     const zoom = zoomOf(k);
     const g = zoom?.granularity ?? granularity;
