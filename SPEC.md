@@ -290,7 +290,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 
 **Decisions and build, 2026-11-13** `[TEAM]` (branch `spec-4-6-tweaks`, items 4.6.1, 4.6.2/9, 4.6.5–4.6.12; not 4.6.3/4.6.4):
 
-- Average line (4.6.5, open question 14): average over **all recorded data**, fixed.
+- Average line (4.6.5, open question 14): average over **the recorded days in the shown time window** (the chart's own zoom when zoomed); forecast days are not included. (Changed later on 2026-11-13; it was first "all recorded data, fixed".)
 - Click at day view (4.6.7, open question 15): zooms in to **that one day**. At week / month view a click zooms to that period and shows its days.
 - Zoomed axis (4.6.1, open question 12): one label per period; when they would overlap, only every 2nd, 3rd… is labelled so the axis is not crowded.
 - Colour-blind check (4.6.8): with the 8 placeholder colours no order of colours keeps every touching layer pair apart for red-green colour blindness (best worst pair ΔE 6.9, target 8). All weak pairs involve O- (touches 6 layers), so the O- layer also gets a diagonal texture. To check again when the team palette arrives.
@@ -557,5 +557,5 @@ RULES
 11. Compatibility view (4.5): what does "best results" mean for the shared split (lift the worst-off group, in proportion to desired stock, or own type first)?
 12. Zoomed axis (4.6.1): when a zoomed range has too many periods to label each one, how should the labels look?
 13. Seasons (4.6.4): meteorological for now `[TEAM, 2026-11-13]`. Still open: add holidays as their own periods (to do later).
-14. Average stock line (4.6.5): average over the visible window or over all recorded data?
+14. Average stock line (4.6.5): decided `[TEAM, 2026-11-13]`: average over the visible time window.
 15. Click to zoom (4.6.7): what does clicking a single day do at day view?

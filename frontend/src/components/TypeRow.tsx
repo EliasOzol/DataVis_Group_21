@@ -19,7 +19,7 @@ interface Props extends ZoomProps {
   flash?: boolean;
   bloodType: BloodType;
   desired: number;
-  /** average stock over all recorded days (4.6.5); fixed, does not follow the window */
+  /** average stock of the recorded days in the shown window (4.6.5; follows the window, TEAM 2026-11-13) */
   average: number | null;
   recorded: TypePeriod[];
   forecast: ForecastPeriod[];

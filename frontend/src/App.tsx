@@ -86,16 +86,24 @@ export function App({ data }: { data: DemoData }) {
     }
     return out;
   }, [agg, data, granularity, inclQuarantine]);
-  /** average stock per type over ALL recorded days, fixed (4.6.5, team choice 2026-11-13) */
-  const average = useMemo(() => {
-    const out = {} as Record<BloodType, number | null>;
+  /** daily recorded stock per type (time in ms), for the average line */
+  const dailyStock = useMemo(() => {
+    const out = {} as Record<BloodType, { t: number; v: number }[]>;
     for (const bt of BLOOD_TYPES) {
       const td = inclQuarantine ? withQuarantine(data.types[bt]) : data.types[bt];
-      const v = td.recorded.flatMap((r) => (r.stock === null ? [] : [r.stock]));
-      out[bt] = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+      out[bt] = td.recorded.flatMap((r) => (r.stock === null ? [] : [{ t: parseDate(r.date).getTime(), v: r.stock }]));
     }
     return out;
   }, [data, inclQuarantine]);
+  /** average stock of the recorded days inside the shown time window (the chart's zoom if zoomed);
+   *  forecast days are not included [TEAM, 2026-11-13: follows the window, replaces "all recorded data"] */
+  const averageIn = (bt: BloodType, r: TimeRange): number | null => {
+    const [a, b] = [r[0].getTime(), r[1].getTime()];
+    let sum = 0;
+    let n = 0;
+    for (const d of dailyStock[bt]) if (d.t >= a && d.t < b) { sum += d.v; n += 1; }
+    return n ? sum / n : null;
+  };
   // Layer order, fixed: computed once over all recorded daily free stock (SPEC 4.5).
   const order = useMemo(() => stabilityOrder(
     Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, data.types[bt].recorded])) as Record<BloodType, RecordedDay[]>,
@@ -422,7 +430,7 @@ export function App({ data }: { data: DemoData }) {
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock ({inclQuarantine ? "free + quarantine" : "free"}, recorded)</span>
             <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast + range (demo baseline)</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired stock</span>
-            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average stock value (all recorded data)</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average stock value (recorded days in the time window)</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used (transfusions), right axis</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated, right axis</span>
             <span className="key">vertical line = last recorded day</span>
@@ -455,7 +463,8 @@ export function App({ data }: { data: DemoData }) {
                   periods={drilled({ chart: "compat", bt }) ? (compatZoom ?? []) : compatPeriods} mode={compatMode} desired={agg[bt].desired} {...panel({ chart: "compat", bt })} />
               ))
             : shownTypes.map((bt) => (
-                <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired} average={average[bt]}
+                <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired}
+                  average={averageIn(bt, zoomOf({ chart: "type", bt })?.range ?? range)}
                   recorded={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].recorded}
                   forecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].forecast}
                   flowMode={flowMode} {...panel({ chart: "type", bt })} />
