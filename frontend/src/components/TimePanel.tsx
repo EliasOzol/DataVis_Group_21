@@ -1,17 +1,22 @@
 /**
  * Shared time-axis panel. Every time chart uses it, so all panels share the same
  * x-scale (SPEC V2) and the same interaction: hover a period -> highlighted in
- * every panel, the radar and the table; drag -> select a range in THIS panel
- * (reported on release; the parent zooms the panel and fills the table).
- * A click without dragging clears it.
+ * every panel, the radar and the table, and its numbers at the pointer (4.6.11);
+ * drag -> select a range in THIS panel (reported on release; the parent zooms the
+ * panel and fills the table); click one period -> zoom in on it (4.6.7).
+ * While zoomed, a "go back" arrow sits on the chart (4.6.10); a click no longer zooms out.
  */
 import { axisBottom, scaleUtc, select, utcFormat, utcMonday, utcMonth, type ScaleTime } from "d3";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { periodEnd, periodStart } from "../data";
+import { intervalFor, periodEnd, periodStart } from "../data";
 import type { Granularity, TimeRange } from "../types";
 
 const WEEK_TICK = utcFormat("%d %b");
 const MONTH_TICK = utcFormat("%b %Y");
+/** zoomed axis: one label per period, thinned only when they would overlap (4.6.1) */
+const ZOOM_TICK = { day: utcFormat("%a %d %b"), week: utcFormat("wk %d %b"), month: utcFormat("%b %Y") };
+const ZOOM_LABEL_W = { day: 76, week: 64, month: 60 };
+const TIP_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
 
 export const MARGIN ={ top: 8, right: 64, bottom: 20, left: 44 };
 
@@ -25,6 +30,12 @@ interface Props {
   brush: TimeRange | null;
   onHover: (d: Date | null) => void;
   onBrush: (r: TimeRange | null) => void;
+  /** click on one period (no drag) */
+  onClickPeriod?: (d: Date) => void;
+  /** set while this chart is zoomed (axis then labels every period); the arrow itself is in ZoomBar */
+  onBack?: () => void;
+  /** numbers shown at the pointer for the hovered period; null = no pop-up */
+  tooltip?: (d: Date) => ReactNode;
   showAxis?: boolean;
   label: string;
   children: (x: ScaleTime<number, number>, innerH: number) => ReactNode;
@@ -38,24 +49,42 @@ export function TimePanel(p: Props) {
   const [dragFrom, setDragFrom] = useState<Date | null>(null);
   /** range while dragging; handed to onBrush only on release (the chart may zoom then) */
   const [dragRange, setDragRange] = useState<TimeRange | null>(null);
+  /** pointer position inside the plot, for the pop-up */
+  const [pointer, setPointer] = useState<{ x: number; y: number; d: Date } | null>(null);
   const shownBrush = dragRange ?? p.brush;
+  const zoomed = p.onBack !== undefined;
 
   useEffect(() => {
     if (!axisRef.current) return;
-    // Week / month: ticks on period starts only (a zoomed week chart should not show days).
-    const maxTicks = Math.max(2, Math.floor(innerW / 90));
-    const iv = p.granularity === "week" ? utcMonday : p.granularity === "month" ? utcMonth : null;
+    const g = p.granularity;
     const axis = axisBottom(x).tickSizeOuter(0);
-    if (iv) {
-      const [a, b] = x.domain() as [Date, Date];
-      const step = Math.max(1, Math.ceil(iv.count(a, b) / maxTicks));
-      axis.ticks(iv.every(step) ?? iv).tickFormat((d) => (p.granularity === "week" ? WEEK_TICK : MONTH_TICK)(d as Date));
+    const [a, b] = x.domain() as [Date, Date];
+    if (zoomed) {
+      // Every period gets a label, centred on it; thinned (every 2nd, 3rd…) only if they would overlap.
+      const iv = intervalFor(g);
+      const n = Math.max(1, iv.count(a, b));
+      const step = Math.max(1, Math.ceil((n * ZOOM_LABEL_W[g]) / innerW));
+      // every step-th period counted from the window start (d3's every() counts by calendar date
+      // and can put two labels side by side at a month end); only periods starting inside the window
+      axis.tickValues(iv.range(a, b).filter((_, i) => i % step === 0)).tickFormat((d) => ZOOM_TICK[g](d as Date));
     } else {
-      axis.ticks(maxTicks);
+      // Week / month: ticks on period starts only (a week chart should not show days).
+      const maxTicks = Math.max(2, Math.floor(innerW / 90));
+      const iv = g === "week" ? utcMonday : g === "month" ? utcMonth : null;
+      if (iv) {
+        const step = Math.max(1, Math.ceil(iv.count(a, b) / maxTicks));
+        axis.ticks(iv.every(step) ?? iv).tickFormat((d) => (g === "week" ? WEEK_TICK : MONTH_TICK)(d as Date));
+      } else {
+        axis.ticks(maxTicks);
+      }
     }
-    select(axisRef.current)
-      .call(axis)
-      .call((g) => g.selectAll(".tick line").attr("y2", 4));
+    const sel = select(axisRef.current).call(axis);
+    sel.selectAll(".tick line").attr("y2", 4);
+    if (zoomed) {
+      // tick line = period boundary; label moved to the middle of its period
+      sel.selectAll<SVGTextElement, Date>(".tick text")
+        .attr("x", (d) => (x(periodEnd(d, g)) - x(d)) / 2);
+    }
   });
 
   const toPeriod = (clientX: number, el: SVGRectElement): Date => {
@@ -67,43 +96,63 @@ export function TimePanel(p: Props) {
   const hx1 = p.hovered ? x(periodEnd(p.hovered, p.granularity)) : null;
   const nowX = x(periodEnd(periodStart(p.asOf, "day"), "day"));
 
+  const tipBody = pointer && !dragRange && p.tooltip ? p.tooltip(pointer.d) : null;
+  // keep the pop-up inside the chart: flip to the left of the pointer near the right edge
+  const tipLeft = pointer ? MARGIN.left + pointer.x : 0;
+  const flip = pointer ? tipLeft > p.width - 200 : false;
+
   return (
-    <svg width={p.width} height={p.height} role="img" aria-label={p.label} style={{ display: "block" }}>
-      <g transform={`translate(${MARGIN.left},${MARGIN.top})`}>
-        {shownBrush && (
-          <rect x={x(shownBrush[0])} width={Math.max(0, x(shownBrush[1]) - x(shownBrush[0]))} y={0} height={innerH}
-            fill="var(--brush)" />
-        )}
-        {hx0 !== null && hx1 !== null && (
-          <rect x={hx0} width={Math.max(1, hx1 - hx0)} y={0} height={innerH} fill="var(--hover)" />
-        )}
-        {/* recorded | forecast divider */}
-        {nowX >= 0 && nowX <= innerW && <line x1={nowX} x2={nowX} y1={0} y2={innerH} stroke="var(--axis)" />}
-        {p.children(x, innerH)}
-        {p.showAxis !== false && <g ref={axisRef} transform={`translate(0,${innerH})`} />}
-        <rect
-          x={0} y={0} width={innerW} height={innerH} fill="transparent" style={{ cursor: "crosshair" }}
-          onPointerMove={(e) => {
-            const d = toPeriod(e.clientX, e.currentTarget);
-            p.onHover(d);
-            if (dragFrom && dragFrom.getTime() !== d.getTime()) {
-              const [a, b] = dragFrom <= d ? [dragFrom, d] : [d, dragFrom];
-              setDragRange([a, periodEnd(b, p.granularity)]);
-            }
-          }}
-          onPointerLeave={() => p.onHover(null)}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            setDragFrom(toPeriod(e.clientX, e.currentTarget));
-          }}
-          onPointerUp={() => {
-            // drag = select this range; click without dragging = clear
-            p.onBrush(dragRange);
-            setDragFrom(null);
-            setDragRange(null);
-          }}
-        />
-      </g>
-    </svg>
+    <div className="timepanel" style={{ width: p.width, height: p.height }}>
+      <svg width={p.width} height={p.height} role="img" aria-label={p.label} style={{ display: "block" }}>
+        <g transform={`translate(${MARGIN.left},${MARGIN.top})`}>
+          {shownBrush && (
+            <rect x={x(shownBrush[0])} width={Math.max(0, x(shownBrush[1]) - x(shownBrush[0]))} y={0} height={innerH}
+              fill="var(--brush)" />
+          )}
+          {hx0 !== null && hx1 !== null && (
+            <rect x={hx0} width={Math.max(1, hx1 - hx0)} y={0} height={innerH} fill="var(--hover)" />
+          )}
+          {/* recorded | forecast divider */}
+          {nowX >= 0 && nowX <= innerW && <line x1={nowX} x2={nowX} y1={0} y2={innerH} stroke="var(--axis)" />}
+          {p.children(x, innerH)}
+          {p.showAxis !== false && <g ref={axisRef} transform={`translate(0,${innerH})`} />}
+          <rect
+            x={0} y={0} width={innerW} height={innerH} fill="transparent" style={{ cursor: "crosshair" }}
+            onPointerMove={(e) => {
+              const d = toPeriod(e.clientX, e.currentTarget);
+              const box = e.currentTarget.getBoundingClientRect();
+              setPointer({ x: e.clientX - box.left, y: e.clientY - box.top, d });
+              p.onHover(d);
+              if (dragFrom && dragFrom.getTime() !== d.getTime()) {
+                const [a, b] = dragFrom <= d ? [dragFrom, d] : [d, dragFrom];
+                setDragRange([a, periodEnd(b, p.granularity)]);
+              }
+            }}
+            onPointerLeave={() => { setPointer(null); p.onHover(null); }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setDragFrom(toPeriod(e.clientX, e.currentTarget));
+            }}
+            onPointerUp={() => {
+              // drag = select this range; click without dragging = zoom in on that one period
+              if (dragRange) p.onBrush(dragRange);
+              else if (dragFrom) p.onClickPeriod?.(dragFrom);
+              setDragFrom(null);
+              setDragRange(null);
+            }}
+          />
+        </g>
+      </svg>
+      {pointer && tipBody && (
+        <div className="tip" style={{
+          left: flip ? tipLeft - 14 : tipLeft + 14,
+          top: Math.max(0, MARGIN.top + pointer.y - 12),
+          transform: flip ? "translateX(-100%)" : undefined,
+        }}>
+          <div className="tip-h">{TIP_FMT[p.granularity](pointer.d)}</div>
+          {tipBody}
+        </div>
+      )}
+    </div>
   );
 }

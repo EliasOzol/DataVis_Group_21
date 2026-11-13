@@ -19,6 +19,8 @@ interface Props extends ZoomProps {
   flash?: boolean;
   bloodType: BloodType;
   desired: number;
+  /** average stock over all recorded days (4.6.5); fixed, does not follow the window */
+  average: number | null;
   recorded: TypePeriod[];
   forecast: ForecastPeriod[];
   width: number;
@@ -34,6 +36,13 @@ interface Props extends ZoomProps {
 
 const BAR_BAND = 0.4; // bars use the lower 40 % of the panel
 
+export const Swatch = ({ c, hatch }: { c: string; hatch?: string }) => (
+  <svg width="9" height="9" style={{ marginRight: 4, verticalAlign: "-1px" }} aria-hidden="true">
+    <rect width="9" height="9" rx="2" fill={c} />
+    {hatch && <rect width="9" height="9" rx="2" fill={`url(#${hatch})`} />}
+  </svg>
+);
+
 const mid = (x: ScaleTime<number, number>, start: Date, g: Granularity) =>
   (x(start) + x(periodEnd(start, g))) / 2;
 
@@ -46,7 +55,25 @@ export function TypeRow(p: Props) {
   const hoverFc = p.hovered ? fc.find((r) => r.start.getTime() === p.hovered!.getTime()) : undefined;
   const below = lastAll?.stock != null && lastAll.stock < p.desired;
 
-  const stockMax = max([p.desired, ...rec.map((r) => r.stock ?? 0), ...fc.map((f) => f.hi)]) ?? 1;
+  const stockMax = max([p.desired, p.average ?? 0, ...rec.map((r) => r.stock ?? 0), ...fc.map((f) => f.hi)]) ?? 1;
+  const pct = (v: number) => `${Math.round((100 * v) / p.desired)} %`;
+
+  /** numbers at the pointer (4.6.6 / 4.6.11); forecast only as a range (V4) */
+  const tooltip = (d: Date) => {
+    const t = d.getTime();
+    const r = rec.find((x) => x.start.getTime() === t);
+    const f = fc.find((x) => x.start.getTime() === t);
+    if (!r && !f) return null;
+    return (
+      <dl>
+        {r && r.stock !== null && <><dt>Stock</dt><dd>{r.stock}{r.stockEst ? " ~" : ""} · {pct(r.stock)}</dd></>}
+        {r && <><dt><Swatch c="var(--usage)" />Used</dt><dd>{r.usage}{r.usageEst ? " ~" : ""}</dd></>}
+        {r && <><dt><Swatch c="var(--donations)" />Donated</dt><dd>{r.donations}{r.donationsEst ? " ~" : ""}</dd></>}
+        {f && <><dt><i>Forecast (demo)</i></dt><dd><i>{Math.round(f.lo)}–{Math.round(f.hi)}</i></dd></>}
+        <dt>Desired</dt><dd>{p.desired}</dd>
+      </dl>
+    );
+  };
   const flowMax = max(rec.flatMap((r) => [r.usage, r.donations])) ?? 1;
   const unit = p.granularity === "day" ? "day" : p.granularity === "week" ? "week" : "month";
 
@@ -68,6 +95,7 @@ export function TypeRow(p: Props) {
 
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
+        onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip}
         height={230} label={`${p.bloodType}: stock, usage and donations`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;
@@ -113,6 +141,12 @@ export function TypeRow(p: Props) {
               {/* desired stock: crisp dashed line, only use of dashes (V5) */}
               <line x1={0} x2={x1} y1={yDes} y2={yDes} stroke="var(--desired)" strokeDasharray="5 4" strokeWidth={1.2} />
               <text x={4} y={yDes - 4}>desired {p.desired}</text>
+              {/* average stock (4.6.5): thin solid muted line, not dashed (V5), not blurred (V3) */}
+              {p.average !== null && (
+                <>
+                  <line x1={0} x2={x1} y1={y(p.average)} y2={y(p.average)} stroke="var(--avg)" strokeWidth={1} />
+                </>
+              )}
               {/* forecast: blurred band + blurred line, never solid (V3) */}
               {fc.length > 0 && (
                 <>
@@ -124,6 +158,11 @@ export function TypeRow(p: Props) {
               {/* stock line on top, with a surface halo so it stays readable over bars */}
               <path d={recLine(rec) ?? ""} fill="none" stroke="var(--surface)" strokeWidth={5} />
               <path d={recLine(rec) ?? ""} fill="none" stroke="var(--stock)" strokeWidth={2} />
+              {/* average label last, with a surface halo, so the stock line never runs through it */}
+              {p.average !== null && (
+                <text x={x1 - 4} y={y(p.average) - 4} textAnchor="end" stroke="var(--surface)" strokeWidth={3}
+                  paintOrder="stroke" strokeLinejoin="round">average stock value {Math.round(p.average)}</text>
+              )}
             </>
           );
         }}

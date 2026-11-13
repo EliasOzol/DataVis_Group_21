@@ -11,7 +11,7 @@ import { RadarOverview } from "./components/RadarOverview";
 import { TypeRow } from "./components/TypeRow";
 import { CompatibilityRow } from "./components/CompatibilityRow";
 import { SelectionNumbers, type Selection } from "./components/SelectionNumbers";
-import { allocatePeriods, btColor, compatRadarValues, stabilityOrder, type CompatMode } from "./compatibility";
+import { allocatePeriods, btColor, compatRadarValues, stabilityOrder, TEXTURED, type CompatMode } from "./compatibility";
 import type { BloodType, DemoData, FlowMode, Granularity, RecordedDay, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
@@ -27,13 +27,18 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
   return [ref, w];
 }
 
+const GRAN_RANK: Record<Granularity, number> = { day: 0, week: 1, month: 2 };
 const PERIOD_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
 
 export function App({ data }: { data: DemoData }) {
   const asOf = useMemo(() => parseDate(data.asOf), [data]);
   const [granularity, setGranularity] = useState<Granularity>("day");
   const [flowMode, setFlowMode] = useState<FlowMode>("bar");
-  const [hovered, setHovered] = useState<Date | null>(null);
+  /** hovered period and the granularity of the chart it was hovered in (a zoomed chart can show days) */
+  const [hover, setHover] = useState<{ d: Date; g: Granularity } | null>(null);
+  /** the hovered period as seen by a chart with granularity `g`: the period containing it, or null if `g` is finer */
+  const hoveredFor = (g: Granularity): Date | null =>
+    !hover ? null : GRAN_RANK[g] >= GRAN_RANK[hover.g] ? periodStart(hover.d, g) : null;
   /** range dragged on ONE chart: only that chart zooms, the table shows only that type [TEAM, 2026-11-12] */
   const [selection, setSelection] = useState<Selection | null>(null);
   const clearSelection = () => setSelection(null);
@@ -52,6 +57,26 @@ export function App({ data }: { data: DemoData }) {
     for (const bt of BLOOD_TYPES) out[bt] = build(bt);
     return out;
   }, [data, granularity, inclQuarantine]);
+  /** day data for a zoomed chart that drills down from week / month (4.6.7) */
+  const aggDay = useMemo(() => {
+    if (granularity === "day") return agg;
+    const out = {} as typeof agg;
+    for (const bt of BLOOD_TYPES) {
+      const td = inclQuarantine ? withQuarantine(data.types[bt]) : data.types[bt];
+      out[bt] = { desired: td.desired, recorded: aggregateType(td, "day"), forecast: aggregateForecast(td, "day") };
+    }
+    return out;
+  }, [agg, data, granularity, inclQuarantine]);
+  /** average stock per type over ALL recorded days, fixed (4.6.5, team choice 2026-11-13) */
+  const average = useMemo(() => {
+    const out = {} as Record<BloodType, number | null>;
+    for (const bt of BLOOD_TYPES) {
+      const td = inclQuarantine ? withQuarantine(data.types[bt]) : data.types[bt];
+      const v = td.recorded.flatMap((r) => (r.stock === null ? [] : [r.stock]));
+      out[bt] = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    }
+    return out;
+  }, [data, inclQuarantine]);
   // Layer order, fixed: computed once over all recorded daily free stock (SPEC 4.5).
   const order = useMemo(() => stabilityOrder(
     Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, data.types[bt].recorded])) as Record<BloodType, RecordedDay[]>,
@@ -60,6 +85,8 @@ export function App({ data }: { data: DemoData }) {
     () => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, data.types[bt].desired])) as Record<BloodType, number>, [data]);
   const bookings = useMemo(() => aggregateBookings(data.bookingsDemo, granularity), [data, granularity]);
   const history = useMemo(() => aggregateBookingHistory(data.bookingsHistory, granularity), [data, granularity]);
+  const bookingsDay = useMemo(() => aggregateBookings(data.bookingsDemo, "day"), [data]);
+  const historyDay = useMemo(() => aggregateBookingHistory(data.bookingsHistory, "day"), [data]);
   const start = useMemo(() => dataStart(data), [data]);
   // End of the slider: day after the last forecast / demo-booking day.
   const end = useMemo(() => {
@@ -92,6 +119,12 @@ export function App({ data }: { data: DemoData }) {
     () => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, agg[bt].recorded])) as Record<BloodType, TypePeriod[]>, [agg]);
   const compatPeriods = useMemo(() => view !== "compat" ? [] : allocatePeriods(recordedMap, desiredMap, compatMode, range),
     [view, recordedMap, desiredMap, compatMode, range]);
+  /** compatibility periods for a chart zoomed in at day level while the page shows weeks / months */
+  const compatZoom = useMemo(() => {
+    if (view !== "compat" || !selection || selection.chart !== "compat" || selection.granularity === granularity) return null;
+    const dayMap = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, aggDay[bt].recorded])) as Record<BloodType, TypePeriod[]>;
+    return allocatePeriods(dayMap, desiredMap, compatMode, selection.range);
+  }, [view, selection, granularity, aggDay, desiredMap, compatMode]);
   const lastShown = utcDay.offset(range[1], -1);
   const focus = periodStart(lastShown > asOf ? asOf : lastShown, granularity);
 
@@ -119,7 +152,20 @@ export function App({ data }: { data: DemoData }) {
     return () => ro.disconnect();
   }, []);
   const chartW = Math.max(320, mainW - 26);
+  // Stock & blood types dropdown: closes on a click outside it or Escape.
+  const menuRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: Event) => {
+      const el = menuRef.current;
+      if (!el?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !el.contains(e.target as Node)) el.open = false;
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+  }, []);
 
+  const hovered = hoveredFor(granularity);
   const radarAt = hovered ?? focus;
   // In the compatibility view the radar follows the chosen mode (shared split / everything compatible).
   const radar = view === "compat"
@@ -146,25 +192,40 @@ export function App({ data }: { data: DemoData }) {
   const tableRange: TimeRange = hovered
     ? [hovered, periodEnd(hovered, granularity)]
     : [focus, periodEnd(focus, granularity)];
-  const rangeText = (r: TimeRange) => `${fmt(r[0])} → ${fmt(new Date(r[1].getTime() - 1))}`;
+  const rangeText = (r: TimeRange, g: Granularity = granularity) => {
+    const f = PERIOD_FMT[g];
+    const a = f(r[0]);
+    const b = f(new Date(r[1].getTime() - 1));
+    return a === b ? a : `${a} → ${b}`;
+  };
   const rangeLabel = hovered ? fmt(hovered) : `${fmt(focus)}${focus.getTime() === periodStart(asOf, granularity).getTime() ? " (latest)" : ""}`;
-  const base = { width: chartW, granularity, asOf, hovered, onHover: setHovered, brush: null };
   /**
    * Props for one chart. A drag selects a range on that chart only: it zooms in
-   * (its own window) and the table shows that type. Click / "Show full window" clears.
+   * (its own window) and the table shows that type. A click on one period zooms in
+   * on it; at week / month the zoomed chart then shows its days (4.6.7). The way
+   * back is the "← Back" arrow or "Show full window" (4.6.10).
    */
   type ChartKey = { chart: "type" | "compat"; bt: BloodType } | { chart: "bookings" };
   const keyOf = (k: ChartKey) => (k.chart === "bookings" ? "bookings" : `${k.chart}-${k.bt}`);
+  const zoomOf = (k: ChartKey) => (selection !== null && keyOf(selection) === keyOf(k) ? selection : null);
   const panel = (k: ChartKey) => {
-    const zoom = selection !== null && keyOf(selection) === keyOf(k) ? selection.range : null;
+    const zoom = zoomOf(k);
+    const g = zoom?.granularity ?? granularity;
     return {
-      ...base,
-      window: zoom ?? window,
-      onBrush: (r: TimeRange | null) => setSelection(r ? { ...k, range: r } : null),
-      zoomLabel: zoom ? rangeText(zoom) : undefined,
+      width: chartW, asOf, brush: null, granularity: g,
+      hovered: hoveredFor(g),
+      onHover: (d: Date | null) => setHover(d ? { d, g } : null),
+      window: zoom?.range ?? window,
+      onBrush: (r: TimeRange | null) => setSelection(r ? { ...k, range: r, granularity: g } : null),
+      onClickPeriod: (d: Date) => setSelection({ ...k, range: [d, periodEnd(d, g)], granularity: "day" }),
+      onBack: zoom ? clearSelection : undefined,
+      zoomLabel: zoom ? rangeText(zoom.range, g) : undefined,
       onZoomOut: clearSelection,
     };
   };
+  /** true when a chart is zoomed in at day level while the page shows weeks / months */
+  const drilled = (k: ChartKey) => (zoomOf(k)?.granularity ?? granularity) !== granularity;
+  const selG = selection?.granularity ?? granularity;
 
   return (
     <div className="app">
@@ -173,6 +234,15 @@ export function App({ data }: { data: DemoData }) {
         <defs>
           <filter id="blur-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5" /></filter>
           <filter id="blur-line" x="-5%" y="-20%" width="110%" height="140%"><feGaussianBlur stdDeviation="1.1" /></filter>
+          {/* cancelled part of a booking bar: hatched, "removed" (4.6.12) */}
+          <pattern id="hatch-cancel" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)">
+            <rect width="5" height="5" style={{ fill: "var(--surface)" }} />
+            <line x1="0" y1="0" x2="0" y2="5" style={{ stroke: "var(--cancelled)" }} strokeWidth="2" />
+          </pattern>
+          {/* texture on top of a colour fill: a second cue besides colour (4.6.8, V6) */}
+          <pattern id="texture" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" style={{ stroke: "var(--surface)" }} strokeWidth="2" opacity="0.6" />
+          </pattern>
         </defs>
       </svg>
 
@@ -191,7 +261,7 @@ export function App({ data }: { data: DemoData }) {
           <span className="label">Period</span>
           <div className="seg">
             {(["day", "week", "month"] as const).map((g) => (
-              <button key={g} aria-pressed={granularity === g} onClick={() => { setGranularity(g); setSelection(null); setHovered(null); }}>
+              <button key={g} aria-pressed={granularity === g} onClick={() => { setGranularity(g); setSelection(null); setHover(null); }}>
                 {g[0]!.toUpperCase() + g.slice(1)}
               </button>
             ))}
@@ -217,24 +287,33 @@ export function App({ data }: { data: DemoData }) {
             </div>
           </div>
         )}
-        <div className="group">
-          <span className="label">Stock</span>
-          <label className="chk" title="Stock line, radar and table count free + quarantined units">
-            <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
-            Include quarantine
-          </label>
-        </div>
-        <div className="group">
-          <span className="label">Blood types</span>
-          {BLOOD_TYPES.map((bt) => (
-            <label key={bt} className="chk">
-              <input type="checkbox" checked={selected.has(bt)} onChange={() => toggle(bt)} />{bt}
-            </label>
-          ))}
-          <button className="linkbtn" onClick={() => setRh("+")}>Rh+</button>
-          <button className="linkbtn" onClick={() => setRh("-")}>Rh−</button>
-          <button className="linkbtn" onClick={() => setRh("all")}>All</button>
-        </div>
+        <details className="dropdown" ref={menuRef}>
+          <summary>Stock &amp; blood types · {selected.size}/{BLOOD_TYPES.length}{inclQuarantine ? " · incl. quarantine" : ""}</summary>
+          <div className="menu">
+            <div>
+              <span className="label">Stock</span>
+              <label className="chk" title="Stock line, radar and table count free + quarantined units">
+                <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
+                Include quarantine
+              </label>
+            </div>
+            <div>
+              <span className="label">Blood types</span>
+              <div className="types">
+                {BLOOD_TYPES.map((bt) => (
+                  <label key={bt} className="chk">
+                    <input type="checkbox" checked={selected.has(bt)} onChange={() => toggle(bt)} />{bt}
+                  </label>
+                ))}
+              </div>
+              <div className="quick">
+                <button className="linkbtn" onClick={() => setRh("+")}>Rh+</button>
+                <button className="linkbtn" onClick={() => setRh("-")}>Rh−</button>
+                <button className="linkbtn" onClick={() => setRh("all")}>All</button>
+              </div>
+            </div>
+          </div>
+        </details>
         <button className="linkbtn" onClick={reset}>Reset view</button>
       </header>
 
@@ -242,9 +321,10 @@ export function App({ data }: { data: DemoData }) {
         <aside className="side">
           <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
           {selection ? (
-            <SelectionNumbers selection={selection} rangeLabel={rangeText(selection.range)} granularity={granularity}
-              agg={agg} compatPeriods={compatPeriods} compatMode={compatMode} order={order}
-              history={history} bookings={bookings} hovered={hovered} />
+            <SelectionNumbers selection={selection} rangeLabel={rangeText(selection.range, selG)} granularity={selG}
+              agg={selG === granularity ? agg : aggDay} compatPeriods={compatZoom ?? compatPeriods} compatMode={compatMode} order={order}
+              history={selG === granularity ? history : historyDay} bookings={selG === granularity ? bookings : bookingsDay}
+              hovered={hoveredFor(selG)} />
           ) : (
             <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
               agg={agg} bookings={bookings} history={history} hovered={hovered} />
@@ -259,7 +339,8 @@ export function App({ data }: { data: DemoData }) {
           <div className="legend card" style={{ padding: "8px 12px" }}>
             <span className="key" style={{ color: "var(--ink-2)" }}>layers, bottom → top (most stable first):</span>
             {order.map((bt) => (
-              <span key={bt} className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={btColor(bt)} /></svg>{bt}</span>
+              <span key={bt} className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={btColor(bt)} />
+                {TEXTURED.has(bt) && <rect width="12" height="12" rx="2" fill="url(#texture)" />}</svg>{bt}</span>
             ))}
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth="1.4" /></svg>desired stock of the group's own type</span>
           </div>
@@ -268,6 +349,7 @@ export function App({ data }: { data: DemoData }) {
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock ({inclQuarantine ? "free + quarantine" : "free"}, recorded)</span>
             <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast + range (demo baseline)</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired stock</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average stock value (all recorded data)</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used (transfusions), right axis</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated, right axis</span>
             <span className="key">vertical line = last recorded day</span>
@@ -276,7 +358,8 @@ export function App({ data }: { data: DemoData }) {
           </div>
 
 
-          <BookingsPanel history={history} demo={bookings} {...panel({ chart: "bookings" })} />
+          <BookingsPanel history={drilled({ chart: "bookings" }) ? historyDay : history}
+            demo={drilled({ chart: "bookings" }) ? bookingsDay : bookings} {...panel({ chart: "bookings" })} />
 
           {shownTypes.length === 0 && <div className="card">No blood types selected. Use the checkboxes or click a type in the overview.</div>}
           {view === "compat" && (
@@ -293,11 +376,13 @@ export function App({ data }: { data: DemoData }) {
           {view === "compat"
             ? shownTypes.map((bt) => (
                 <CompatibilityRow key={bt} id={`report-${bt}`} flash={flash === bt} recipient={bt} order={order}
-                  periods={compatPeriods} mode={compatMode} desired={agg[bt].desired} {...panel({ chart: "compat", bt })} />
+                  periods={drilled({ chart: "compat", bt }) ? (compatZoom ?? []) : compatPeriods} mode={compatMode} desired={agg[bt].desired} {...panel({ chart: "compat", bt })} />
               ))
             : shownTypes.map((bt) => (
-                <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired} recorded={agg[bt].recorded}
-                  forecast={agg[bt].forecast} flowMode={flowMode} {...panel({ chart: "type", bt })} />
+                <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired} average={average[bt]}
+                  recorded={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].recorded}
+                  forecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].forecast}
+                  flowMode={flowMode} {...panel({ chart: "type", bt })} />
               ))}
         </main>
       </div>

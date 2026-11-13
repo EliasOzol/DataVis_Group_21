@@ -8,9 +8,10 @@
  */
 import { area, line, max, scaleLinear, type ScaleTime } from "d3";
 import { inRange, periodEnd } from "../data";
-import { btColor, donorsFor, type AllocatedPeriod, type CompatMode } from "../compatibility";
+import { btColor, donorsFor, TEXTURED, type AllocatedPeriod, type CompatMode } from "../compatibility";
 import type { BloodType, Granularity, TimeRange } from "../types";
 import { TimePanel } from "./TimePanel";
+import { Swatch } from "./TypeRow";
 import { YAxis } from "./YAxis";
 import { ZoomBar, type ZoomProps } from "./ZoomBar";
 
@@ -56,6 +57,23 @@ export function CompatibilityRow(p: Props) {
   const shown = hov ?? lastRow;
   const pct = (n: number) => `${Math.round((100 * n) / p.desired)} %`;
 
+  /** each layer (top → bottom, like the stack) and the total, at the pointer (4.6.6) */
+  const tooltip = (d: Date) => {
+    const r = rows.find((x) => x.start.getTime() === d.getTime());
+    if (!r) return null;
+    return (
+      <dl>
+        {layers.map((bt, i) => ({ bt, v: r.v[i] ?? 0 })).reverse().filter((l) => l.v >= 0.5).map((l) => (
+          <span key={l.bt} style={{ display: "contents" }}>
+            <dt><Swatch c={btColor(l.bt)} hatch={TEXTURED.has(l.bt) ? "texture" : undefined} />{l.bt}</dt><dd>{Math.round(l.v)}</dd>
+          </span>
+        ))}
+        <dt><b>Total</b></dt><dd><b>{Math.round(total(r))}{r.est ? " ~" : ""}</b> · {pct(total(r))}</dd>
+        <dt>Desired {p.recipient}</dt><dd>{p.desired}</dd>
+      </dl>
+    );
+  };
+
   const readout = shown
     ? `${hov ? "" : "latest · "}${layers.map((bt, i) => `${bt} ${Math.round(shown.v[i] ?? 0)}`).join(" · ")}` +
       ` · total ${Math.round(total(shown))}${shown.est ? "~" : ""} (${pct(total(shown))} of desired ${p.desired})`
@@ -74,6 +92,7 @@ export function CompatibilityRow(p: Props) {
 
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
+        onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip}
         height={230} label={`${p.recipient}: stock that could cover this group, stacked by donor type`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;
@@ -102,7 +121,13 @@ export function CompatibilityRow(p: Props) {
               <YAxis y={y} width={x1} />
               {layers.map((bt, i) => {
                 const a = area<Row>().x(px).y0((r) => y((r.cum[i] ?? 0) - (r.v[i] ?? 0))).y1((r) => y(r.cum[i] ?? 0));
-                return <path key={bt} d={a(rows) ?? ""} fill={btColor(bt)} opacity={0.85} />;
+                const d = a(rows) ?? "";
+                return (
+                  <g key={bt}>
+                    <path d={d} fill={btColor(bt)} opacity={0.85} />
+                    {TEXTURED.has(bt) && <path d={d} fill="url(#texture)" />}
+                  </g>
+                );
               })}
               {/* 2px surface gap between stacked layers */}
               {layers.map((bt, i) => (
@@ -121,6 +146,7 @@ export function CompatibilityRow(p: Props) {
                   <line x1={lastX} x2={x1 + 4} y1={y(((lastRow?.cum[l.i] ?? 0) * 2 - (lastRow?.v[l.i] ?? 0)) / 2)} y2={l.y}
                     stroke="var(--axis)" />
                   <rect x={x1 + 6} y={l.y - 4} width={8} height={8} rx={2} fill={btColor(l.bt)} />
+                  {TEXTURED.has(l.bt) && <rect x={x1 + 6} y={l.y - 4} width={8} height={8} rx={2} fill="url(#texture)" />}
                   <text x={x1 + 17} y={l.y + 4} style={{ fill: "var(--ink)" }}>{l.bt}</text>
                 </g>
               ))}

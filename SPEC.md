@@ -249,6 +249,37 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
    - `[OPEN]` Which season definition: meteorological (Dec–Feb = winter, Mar–May = spring, Jun–Aug = summer, Sep–Nov = autumn) is the simple choice `[PROPOSAL]`.
    - `[OPEN]` Other calendar variables to consider: holidays (Christmas, Easter, summer holiday), weekday.
    - Honesty note `[PROPOSAL]`: three years = only three of each season, so a "pattern" can be chance. Show it as something to look into, not as a result. Cancellations come from `Booking.csv` (all blood types together, status meanings still unconfirmed, 3.1), and its data starts in 2024, so only two to three of each season there.
+   - **Seasons are in** `[TEAM, 2026-11-13]`: a selectable option in the cycle exploration, even though the evidence per season is weak (n = 3). The weakness is shown, not used as a reason to leave it out.
+   - **Season definition for now** `[TEAM, 2026-11-13]`: meteorological (Dec–Feb winter, Mar–May spring, Jun–Aug summer, Sep–Nov autumn). To add later: holidays (Christmas, Easter, summer holiday) as their own periods.
+   - **Variables** `[TEAM, 2026-11-13]`: all of them (stock, usage, donations, cancellations), split over two to three charts side by side, not all in one chart. Grouping `[PROPOSAL]`: (1) stock, per blood type; (2) usage + donations, per blood type (same units, like the DMI window); (3) cancellations, all blood types together (from `Booking.csv`, from 2024).
+
+**More changes, 2026-11-12** `[TEAM]` (written down, not built):
+
+5. **Average stock line.** Each blood type's chart gets a line at its average stock, so you can see whether the stock is above or below its usual level (this was already an idea in 4.1b: "add a medium/average line").
+   - Style `[PROPOSAL]`: must not look like the desired line, which is the only dashed line (V5), and not be blurred (blur = forecast). For example a thin solid line in a muted colour with a direct label "avg 153".
+   - `[OPEN]` Average over what: the visible time window (changes when you move the slider or zoom) or all recorded data (fixed)?
+6. **Pop-up with exact numbers on hover.** Hovering a period shows a small pop-up (tooltip) next to the pointer with the exact values for that period (stock, % of desired, used, donated; bookings: booked, cancelled; compatibility: each layer and the total). It replaces or adds to the readout line in the chart header `[PROPOSAL]`. Forecast values in the pop-up keep their range (lo–hi), never one exact number (V4).
+7. **Click one period ("cell") to zoom in on it.** Besides dragging a range, a single click on a period zooms that chart to just that period. At week or month view this means showing the days inside it (drill-down) `[PROPOSAL]`.
+   - Conflict with today: a single click currently clears the zoom. The way back must then be the "Show full window" button (and maybe the Esc key) `[PROPOSAL]`.
+   - `[OPEN]` At day view, a single day is one bar: what should clicking a day show (zoom to the surrounding week, or only highlight it)?
+
+**More changes, 2026-11-13** `[TEAM]` (written down, not built):
+
+8. **Colour-blind safe colours in the area chart.** The stacked area chart in the compatibility view (4.5) must use a colour-blind safe palette: layers must stay distinguishable with the common types of colour blindness (red-green especially). Follows V6 (never colour alone) and the team palette item in 9.3.
+   - `[PROPOSAL]`: check the palette with a colour-blindness simulator; give neighbouring layers clearly different lightness, not only different hue; keep the direct labels on the layers so colour is never the only key.
+9. **Numbers card: remove the summary text.** The whole summary block on the Numbers card is removed: the help line ("Selected on that chart only. Click the chart or 'Show full window' to go back. ~ = includes an estimated '<5' value.") and the summary values (stock start → end, lowest, highest, average, below desired, used · donated). The table already gives this information. Only the table stays. (Goes further than 4.6.2.)
+10. **"Go back" arrow instead of click-to-zoom-out.** Today, after zooming in, a single click on the chart zooms out again, which happens by accident. Instead, a "go back" arrow (←) pops up on the chart while it is zoomed; clicking it returns to the full window. A click on the chart no longer zooms out. (This also frees the single click for 4.6.7.)
+11. **Numbers follow the mouse (like DMI / weather apps).** When hovering the bookings chart, the usage / donations bars and the stock line chart, the exact numbers for the hovered period are shown right at the pointer, the way DMI and other weather apps show the value under your finger or mouse. (Makes 4.6.6 concrete: the pop-up sits at the pointer and moves with it.)
+12. **Cancellations on top of booked, not beside it.** The bookings chart no longer shows booked and cancelled as two bars side by side. Instead there is one bar per period: its full height shows how many were booked, and the cancelled part is marked on top of it as removed (for example a hatched or faded top segment), labelled with both the number and the percentage (for example "−12 (8 %)"). The solid part that remains is what was not cancelled.
+   - `[OPEN]` Depends on open question 3: if "booket" already excludes cancellations, the full bar must be booked + cancelled, and the solid part is "booket".
+
+**Decisions and build, 2026-11-13** `[TEAM]` (branch `spec-4-6-tweaks`, items 4.6.1, 4.6.2/9, 4.6.5–4.6.12; not 4.6.3/4.6.4):
+
+- Average line (4.6.5, open question 14): average over **all recorded data**, fixed.
+- Click at day view (4.6.7, open question 15): zooms in to **that one day**. At week / month view a click zooms to that period and shows its days.
+- Zoomed axis (4.6.1, open question 12): one label per period; when they would overlap, only every 2nd, 3rd… is labelled so the axis is not crowded.
+- Colour-blind check (4.6.8): with the 8 placeholder colours no order of colours keeps every touching layer pair apart for red-green colour blindness (best worst pair ΔE 6.9, target 8). All weak pairs involve O- (touches 6 layers), so the O- layer also gets a diagonal texture. To check again when the team palette arrives.
+- Bookings (4.6.12): 12 recorded days have more cancelled than booked (supports open question 3); the hatched part is capped at the bar height, the label shows the real number.
 
 ---
 
@@ -380,8 +411,17 @@ Open http://localhost:5173 in the browser. Stop the server with Ctrl+C in that w
 | Should | FastAPI backend instead of the static JSON file | not started |
 | Should | Zoomed chart labels every date in the selected range (4.6.1) | not started |
 | Should | Numbers card for a dragged range: values only, no description text (4.6.2) | not started |
+| Should | Numbers card for a dragged range: remove the summary text, keep only the table (4.6.9) | not started |
+| Should | Colour-blind safe colours in the compatibility area chart (4.6.8) | not started |
+| Should | "Go back" arrow when zoomed; a click on the chart no longer zooms out (4.6.10) | not started |
+| Should | Numbers at the mouse pointer on bookings, usage and stock charts, like DMI (4.6.11) | not started |
+| Should | Cancellations marked on top of the booked bar (number + %), not as a separate bar (4.6.12) | not started |
+| Should | Average stock line per blood type (4.6.5) | not started |
+| Should | Pop-up with exact numbers when hovering a period (4.6.6) | not started |
+| Should | Click one period to zoom in on it / drill down (4.6.7) | not started |
 | Could | Compare periods (this week vs same week last year) for "Explore", e.g. a radial line chart (4.6.3) | not started |
-| Could | Seasons (and maybe holidays) as a variable for cancellation / usage patterns (4.6.4) | not started |
+| Could | Seasons as a variable for cancellation / usage patterns (4.6.4), meteorological for now | not started |
+| Could | Holidays (Christmas, Easter, summer holiday) as their own periods (4.6.4) | to add later |
 | Could | Warning area where forecast stock is below desired (4.2 idea) | not started |
 | Could | Sudden-drop highlight (4.2, MAYBE) | not started |
 | Could | Quarantine stock in or out of the stock line (checkbox) | in layout test |
@@ -501,4 +541,6 @@ RULES
 10. What does "stable stock" mean (for example small day-to-day change, no sudden drops, staying within a range)? And is the sudden-drop highlight about usage or about stock? (4.5 uses a working definition for the layer order.)
 11. Compatibility view (4.5): what does "best results" mean for the shared split (lift the worst-off group, in proportion to desired stock, or own type first)?
 12. Zoomed axis (4.6.1): when a zoomed range has too many periods to label each one, how should the labels look?
-13. Seasons (4.6.4): which season definition, and should holidays be included?
+13. Seasons (4.6.4): meteorological for now `[TEAM, 2026-11-13]`. Still open: add holidays as their own periods (to do later).
+14. Average stock line (4.6.5): average over the visible window or over all recorded data?
+15. Click to zoom (4.6.7): what does clicking a single day do at day view?

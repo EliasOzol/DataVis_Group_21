@@ -19,6 +19,7 @@
   --booked: #6250d6;
   --cancelled: #e87ba4;
   --desired: #898781;
+  --avg: #7a7974; /* average stock line: thin, solid, muted (4.6.5) */
   --below: #d03b3b; /* status "critical": always with ▼ icon + text (V6) */
   --hover: rgba(11, 11, 11, 0.06);
   --brush: rgba(42, 120, 214, 0.12);
@@ -55,6 +56,7 @@
     --booked: #9085e9;
     --cancelled: #d55181;
     --desired: #898781;
+    --avg: #a5a49b;
     --hover: rgba(255, 255, 255, 0.07);
     --brush: rgba(57, 135, 229, 0.18);
     --demo-bg: #3a2e10;
@@ -150,8 +152,44 @@ dl.summary {
 dl.summary dt { color: var(--muted); }
 dl.summary dd { margin: 0; color: var(--ink); }
 
-/* zoomed chart: badge + way back */
-.zoombar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); margin: 2px 0 4px; }
+/* zoomed chart: pop-up in the chart's top-right corner with the way back */
+.card:has(> .zoombar) { position: relative; }
+.zoombar {
+  position: absolute; top: 36px; right: 14px; z-index: 4;
+  display: flex; align-items: center; gap: 10px;
+  font-size: 12px; color: var(--ink-2);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 8px 6px 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  animation: zoompop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.zoombar-text { display: grid; line-height: 1.25; }
+.zoombar-text strong { color: var(--ink); font-weight: 600; }
+.zoombar-text span { font-size: 11px; color: var(--muted); }
+@keyframes zoompop {
+  from { opacity: 0; transform: translate(16px, -6px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .zoombar { animation: none; } }
+
+/* header dropdown: stock + blood types */
+.dropdown { position: relative; }
+.dropdown > summary {
+  list-style: none; cursor: pointer; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px;
+}
+.dropdown > summary::-webkit-details-marker { display: none; }
+.dropdown > summary::after { content: " ▾"; color: var(--muted); }
+.dropdown[open] > summary { background: var(--hover); }
+.dropdown .menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; min-width: 220px;
+  display: grid; gap: 10px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  animation: zoompop 0.2s ease-out both;
+}
+.dropdown .menu .label { color: var(--muted); font-size: 12px; display: block; margin-bottom: 4px; }
+.dropdown .types { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 12px; }
+.dropdown .quick { display: flex; gap: 6px; margin-top: 6px; }
 
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }
@@ -190,3 +228,26 @@ dl.summary dd { margin: 0; color: var(--ink); }
 }
 .slider .year.on { color: var(--ink); font-weight: 700; }
 .slider .year:hover { background: var(--hover); }
+
+/* chart wrapper: pop-up with the numbers at the pointer (4.6.11) + go-back arrow (4.6.10) */
+.timepanel { position: relative; user-select: none; -webkit-user-select: none; }
+.tip {
+  position: absolute; pointer-events: none; z-index: 3; white-space: nowrap;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); padding: 6px 8px; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.tip .tip-h { font-weight: 600; margin-bottom: 3px; }
+.tip dl { display: grid; grid-template-columns: auto auto; gap: 1px 12px; margin: 0; }
+.tip dt { color: var(--ink-2); }
+.tip dd { margin: 0; text-align: right; }
+.backbtn {
+  border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+  background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; padding: 3px 9px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.backbtn:hover { background: var(--page); }
+/* "?" with the help text as a tooltip (Numbers card, 4.6.2) */
+.help {
+  display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; margin-left: 4px;
+  border: 1px solid var(--axis); color: var(--ink-2); font-size: 10px; font-weight: 600; cursor: help; vertical-align: 1px;
+}
