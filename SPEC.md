@@ -213,7 +213,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 
 **Two modes** `[PROPOSAL]`, to solve the double counting:
 
-1. **Shared split (default)** `[TEAM idea, 2026-11-12]`. Every unit is counted once. Stock that several groups can use is split between them so that it is spread out as fairly as possible for a worst case where all the blood in house is needed. The eight charts then add up to the real total stock.
+1. **Shared split** `[TEAM idea, 2026-11-12]` (was the default; since 2026-11-13 the page starts on mode 2, "All compatible added", to be less confusing `[TEAM]`). Every unit is counted once. Stock that several groups can use is split between them so that it is spread out as fairly as possible for a worst case where all the blood in house is needed. The eight charts then add up to the real total stock.
    - Proposed rule for "spread fairly" `[PROPOSAL]`, "water filling": for each day, lift all groups together (in % of their desired stock) until one group cannot go higher because its compatible donors are used up. Fix that group, keep lifting the others with the stock that is left, and so on until all stock is used. Each unit goes to one compatible group only. Result: as even as the rules allow, and the lowest group is as high as possible. (The first version only lifted the lowest group and sent leftovers home, which left e.g. O+ at 134 % while AB+ sat at 81 %. Changed 2026-11-12 after Elias asked for an even spread.)
    - Each group's share is measured as % of its desired stock `[ASSUMPTION]`.
    - Simple to compute: 8 groups, so the check can try all 255 combinations of groups. No new library needed.

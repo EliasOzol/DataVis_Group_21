@@ -60,7 +60,8 @@ export function App({ data }: { data: DemoData }) {
   /** Explore radar click: show only that type; clicking the only shown type again shows all types */
   const pickExplore = (bt: BloodType) =>
     setSelected((s) => (s.size === 1 && s.has(bt) ? new Set(BLOOD_TYPES) : new Set([bt])));
-  const [compatMode, setCompatMode] = useState<CompatMode>("split");
+  /** starts on "All compatible added": less confusing as a first view [TEAM, 2026-11-13] */
+  const [compatMode, setCompatMode] = useState<CompatMode>("full");
 
   const agg = useMemo(() => {
     const out = {} as Record<BloodType, ReturnType<typeof build>>;
