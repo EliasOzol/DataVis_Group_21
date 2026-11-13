@@ -288,15 +288,29 @@ export function CycleChart(p: Props) {
                 <path fill="var(--hover)" d={`M0,0 L${Math.sin(ang(focus) - sector / 2) * R},${-Math.cos(ang(focus) - sector / 2) * R}
                   A${R},${R} 0 0 1 ${Math.sin(ang(focus) + sector / 2) * R},${-Math.cos(ang(focus) + sector / 2) * R} Z`} />
               )}
-              {p.typical && p.typical.length > 0 && (
-                <path d={areaRadial<TypicalPoint>().angle((d) => ang(d.pos)).innerRadius((d) => r(d.q1)).outerRadius((d) => r(d.q3))
-                  .curve(curveLinearClosed)(p.typical) ?? ""} fill="var(--typical-band)" />
-              )}
-              {/* the data: oldest first, so the newest line is drawn on top */}
+              {/* the data: oldest first, so the newest line is drawn on top. With "typical" on,
+                  the data lines step back so the orange spread stays readable (150 week lines would hide it). */}
               {spiralRuns(p.lines).map(({ line: l, run }, k) => (
                 <path key={k} d={linePath(run) ?? ""} fill="none" stroke={colorOf(p.lines.indexOf(l))}
-                  strokeWidth={many ? 1.2 : 2} strokeOpacity={faded ? (many ? 0.18 : 0.3) : many ? 0.75 : 1} />
+                  strokeWidth={many ? 1.2 : 2}
+                  strokeOpacity={faded ? (many ? 0.18 : 0.3) : p.typical ? (many ? 0.3 : 0.6) : many ? 0.75 : 1} />
               ))}
+              {/* spread (middle 50 % of days) ON TOP of the data, with orange edges, so it is always visible */}
+              {p.typical && p.typical.length > 0 && (() => {
+                const closed = p.typical.length === n;
+                const edge = (get: (t: TypicalPoint) => number) => {
+                  const l = lineRadial<TypicalPoint>().angle((d) => ang(d.pos)).radius((d) => r(get(d)));
+                  return (closed ? l.curve(curveLinearClosed) : l)(p.typical!) ?? "";
+                };
+                return (
+                  <g style={{ pointerEvents: "none" }} opacity={hl !== null ? 0.35 : 1}>
+                    <path d={areaRadial<TypicalPoint>().angle((d) => ang(d.pos)).innerRadius((d) => r(d.q1)).outerRadius((d) => r(d.q3))
+                      .curve(curveLinearClosed)(p.typical) ?? ""} fill="var(--typical-band)" />
+                    <path d={edge((t) => t.q1)} fill="none" stroke="var(--typical)" strokeWidth={1.2} strokeOpacity={0.8} />
+                    <path d={edge((t) => t.q3)} fill="none" stroke="var(--typical)" strokeWidth={1.2} strokeOpacity={0.8} />
+                  </g>
+                );
+              })()}
               {!many && p.lines.map((l, i) => l.points.map((d) => {
                 const q = pt(d.pos, d.mean);
                 return <circle key={`${l.id}-${d.pos}`} cx={q.x} cy={q.y} r={n > 12 ? 2.5 : 4} fill={colorOf(i)} stroke="var(--surface)" strokeWidth={n > 12 ? 1 : 2}

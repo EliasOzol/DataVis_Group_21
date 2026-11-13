@@ -118,14 +118,9 @@ export function App({ data }: { data: DemoData }) {
   const [jumpTo, setJumpTo] = useState<BloodType | null>(null);
   const [flash, setFlash] = useState<BloodType | null>(null);
 
-  // Default selection: types below desired on the as-of day (SPEC 4.1b: marked in overview).
-  const defaultSel = useMemo(() => {
-    const at = periodStart(asOf, "day");
-    const dayAgg = {} as Parameters<typeof radarValues>[0];
-    for (const bt of BLOOD_TYPES) dayAgg[bt] = { recorded: aggregateType(data.types[bt], "day"), forecast: [] };
-    const vals = radarValues(dayAgg, data, at);
-    return new Set(vals.filter((v) => v.pct !== null && v.pct < 100).map((v) => v.bloodType));
-  }, [data, asOf]);
+  // Default selection: all types [TEAM, 2026-11-13]. (Was: only types below desired on the
+  // latest day, an AI choice in the first view; types below desired stay marked in the overview.)
+  const defaultSel = useMemo<ReadonlySet<BloodType>>(() => new Set(BLOOD_TYPES), []);
   const [selected, setSelected] = useState<ReadonlySet<BloodType>>(defaultSel);
 
   const window = range;
@@ -297,17 +292,11 @@ export function App({ data }: { data: DemoData }) {
             </details>
             {/* Explore only: own toggles beside the menu (TEAM, 2026-11-13) */}
             {view === "explore" && (
-              <>
-                <button className="togglebtn" aria-pressed={showTypical} onClick={() => setShowTypical((v) => !v)}
-                  title="Median per position, with a ring for the middle 50 % of days">
-                  <svg width="16" height="8" aria-hidden="true"><line x1="0" x2="16" y1="4" y2="4" stroke="var(--typical)" strokeWidth="3" /></svg>
-                  Show typical
-                </button>
-                <button className="togglebtn" aria-pressed={exploreSeason} onClick={() => setExploreSeason((v) => !v)}
-                  title="Circle = the four seasons (Winter, Spring, Summer, Autumn), one line per year">
-                  Season
-                </button>
-              </>
+              <button className="togglebtn" aria-pressed={showTypical} onClick={() => setShowTypical((v) => !v)}
+                title="Median per position, with a ring for the middle 50 % of days">
+                <svg width="16" height="8" aria-hidden="true"><line x1="0" x2="16" y1="4" y2="4" stroke="var(--typical)" strokeWidth="3" /></svg>
+                Show typical
+              </button>
             )}
             <button className="linkbtn" onClick={reset}>Reset view</button>
           </div>
@@ -321,7 +310,8 @@ export function App({ data }: { data: DemoData }) {
               <button aria-pressed={view === "explore"} onClick={() => { setView("explore"); setSelection(null); }}>Explore</button>
             </div>
           </div>
-          {/* Explore: Day = weekday circle, Week = 52 weeks, Month = 12 months; Season button overrides */}
+          {/* Explore: Day = weekday circle, Week = 52 weeks, Month = 12 months, Season = 4 seasons
+              (Season only on Explore; the other pages have no season period) */}
           <div className="group">
             <span className="label">Period</span>
             <div className="seg">
@@ -331,6 +321,10 @@ export function App({ data }: { data: DemoData }) {
                   {g[0]!.toUpperCase() + g.slice(1)}
                 </button>
               ))}
+              {view === "explore" && (
+                <button aria-pressed={exploreSeason} onClick={() => setExploreSeason(true)}
+                  title="Circle = the four seasons (Winter, Spring, Summer, Autumn), one line per year">Season</button>
+              )}
             </div>
           </div>
         </div>
