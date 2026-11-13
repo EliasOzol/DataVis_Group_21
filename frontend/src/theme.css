@@ -38,12 +38,15 @@
   --bt-Bneg: #6250d6;
   --bt-ABpos: #eb6834;
   --bt-ABneg: #1baf7a;
-  /* Explore (4.6.3): one line per year, ordinal blue ramp, oldest lightest, newest darkest;
-     lightest step clears 2:1 on the surface; years also carry direct labels (V6) */
-  --yr-0: #86b6ef;
-  --yr-1: #5598e7;
-  --yr-2: #256abf;
-  --yr-3: #104281;
+  /* Explore (4.6.3): one colour per year, different hues [TEAM, 2026-11-13: shades of blue were
+     impossible to tell apart]. Validated with the dataviz validator together with the orange
+     "typical" line, all pairs, light: CVD ΔE >= 9.2, normal vision >= 15.8 (2023 green, 2024 sky blue,
+     2025 violet, 2026 dark blue). Green and sky blue are under 3:1 on the surface, so years also
+     carry direct labels, a legend and the Numbers table (V6). */
+  --yr-0: #1baf7a;
+  --yr-1: #4aa3f5;
+  --yr-2: #7a4fd6;
+  --yr-3: #1f4f9a;
   /* Explore "typical" overlay: orange, the CVD-safe partner of the blue year / week lines */
   --typical: #eb6834;
   --typical-band: rgba(235, 104, 52, 0.18); /* middle 50 % of days: flat, not blurred (V5) */
@@ -78,11 +81,12 @@
     --bt-Bneg: #9085e9;
     --bt-ABpos: #d95926;
     --bt-ABneg: #199e70;
-    /* dark: newest brightest (most contrast on the dark surface) */
-    --yr-0: #184f95;
-    --yr-1: #256abf;
-    --yr-2: #3987e5;
-    --yr-3: #86b6ef;
+    /* dark: same hues stepped for the dark surface; all pairs with orange pass CVD (>= 8.2) and
+       normal vision (>= 15.8), all >= 3:1; the sky blue sits above the validator's lightness band */
+    --yr-0: #1fae7c;
+    --yr-1: #7cc0ff;
+    --yr-2: #9a6cf0;
+    --yr-3: #3060d0;
     --typical: #d95926;
     --typical-band: rgba(217, 89, 38, 0.25);
   }

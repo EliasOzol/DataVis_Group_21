@@ -4,8 +4,9 @@
  * clockwise) and every line is the data itself: one line per year (month /
  * season) or one line per week (weekday, raw daily values). Lines run on into
  * each other (Dec -> Jan, Sun -> Mon), so they form one spiral.
- * Colour = year, light -> dark (newest darkest), one step per year. Up to 4 lines: a
- * direct label each (V6). Week lines (~150): thin, coloured by the year they start in.
+ * Colour = year, one distinct hue per year (theme.css --yr-*, validated with the orange
+ * typical line). Up to 4 lines: a direct label each (V6). Week lines (~150): thin,
+ * coloured by the year they start in.
  * The radius does not start at 0: line charts may cut the axis [TEAM, 2026-11-13];
  * the inner ring is labelled with its value.
  * "Typical" (optional overlay): median per position + flat ring for the middle 50 %.
