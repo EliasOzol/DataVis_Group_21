@@ -95,7 +95,7 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
             const tx = lx;
             return (
               <g key={v.bloodType}>
-                <g style={{ cursor: "pointer", userSelect: "none" }}
+                <g className="radar-btn" style={{ cursor: "pointer", userSelect: "none" }}
                   onClick={() => click(v.bloodType)} onDoubleClick={() => doubleClick(v.bloodType)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") onOpen(v.bloodType);

@@ -205,6 +205,11 @@ dl.summary dd { margin: 0; color: var(--ink); }
 }
 @media (prefers-reduced-motion: reduce) { .zoombar { animation: none; } }
 
+/* radar overview: no browser outline around point + label (a big odd box after a click);
+   keyboard focus is shown on the label box only */
+.radar-btn:focus { outline: none; }
+.radar-btn:focus-visible rect { stroke: var(--ink); stroke-width: 2; }
+
 /* Explore view (4.6.3 / 4.6.4): three charts side by side */
 .explore-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
 .cyclechart .rowhead { align-items: center; }
