@@ -67,7 +67,6 @@ export interface BookingHistoryPeriod {
 }
 
 export type Granularity = "day" | "week" | "month";
-export type FlowMode = "bar" | "line";
 
 /** One aggregated period for one blood type. */
 export interface TypePeriod {

@@ -8,7 +8,7 @@
  */
 import { area, line, max, scaleLinear, type ScaleTime } from "d3";
 import { groupedBars, inRange, periodEnd, periodStart } from "../data";
-import type { BloodType, FlowMode, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
+import type { BloodType, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
 import { TimePanel } from "./TimePanel";
 import { YAxis } from "./YAxis";
 import { ZoomBar, type ZoomProps } from "./ZoomBar";
@@ -26,7 +26,6 @@ interface Props extends ZoomProps {
   width: number;
   window: TimeRange;
   granularity: Granularity;
-  flowMode: FlowMode;
   asOf: Date;
   hovered: Date | null;
   brush: TimeRange | null;
@@ -115,8 +114,8 @@ export function TypeRow(p: Props) {
           const yDes = y(p.desired);
           const nowX = x(periodEnd(periodStart(p.asOf, "day"), "day"));
 
-          const bars = p.flowMode === "bar"
-            ? rec.map((r) => {
+          // usage + donations always as bars (Bars / Lines switch removed, TEAM 2026-11-16)
+          const bars = rec.map((r) => {
                 const [u, d] = groupedBars(x(r.start), x(periodEnd(r.start, p.granularity)), 2);
                 if (!u || !d) return null;
                 const rx = Math.min(2, u.w / 2);
@@ -126,11 +125,7 @@ export function TypeRow(p: Props) {
                     <rect x={d.x} width={d.w} y={yBar(r.donations)} height={h - yBar(r.donations)} fill="var(--donations)" rx={rx} />
                   </g>
                 );
-              })
-            : (["usage", "donations"] as const).map((k) => (
-                <path key={k} fill="none" stroke={`var(--${k})`} strokeWidth={1.5}
-                  d={line<TypePeriod>().x((d) => mid(x, d.start, p.granularity)).y((d) => yBar(d[k]))(rec) ?? ""} />
-              ));
+              });
 
           return (
             <>

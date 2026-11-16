@@ -38,6 +38,7 @@
   --bt-Oneg: #9cc3ea;
   /* overview markers (4.6.24): below desired = orange, at / above = blue (CVD-safe pair, plus shape) */
   --above: #2a78d6;
+  --selected: #d9d8d1; /* pressed buttons (View, Period, blood types) */
   /* Explore (4.6.3): one colour per year, different hues [TEAM, 2026-11-13: shades of blue were
      impossible to tell apart]. Validated with the dataviz validator together with the orange
      "typical" line, all pairs, light: CVD ΔE >= 9.2, normal vision >= 20.1 (2023 green, 2024 sky blue,
@@ -75,6 +76,7 @@
     --demo-bg: #3a2e10;
     --demo-ink: #fad98a;
     --above: #5aa0ec;
+    --selected: #3d3d3a;
     --below: #f08a4b;
     /* dark: same hues stepped for the dark surface; all pairs with orange pass CVD (>= 9.6) and
        normal vision (>= 17.9), all >= 3:1; the sky blue sits above the validator's lightness band */
@@ -128,7 +130,8 @@ header.bar .asof { color: var(--ink-2); font-size: 13px; }
   border: 0; background: transparent; padding: 4px 10px; cursor: pointer;
 }
 .seg button + button { border-left: 1px solid var(--border); }
-.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+/* selected: grey, not black [TEAM, 2026-11-16] */
+.seg button[aria-pressed="true"] { background: var(--selected); color: var(--ink); font-weight: 600; }
 .chk { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; cursor: pointer; }
 .linkbtn {
   border: 1px solid var(--border); background: transparent; border-radius: 6px;
@@ -324,3 +327,5 @@ select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px soli
 /* blood types as a button row under View / Period (4.6.20): colour swatch + name */
 .types-seg button { display: inline-flex; align-items: center; gap: 4px; }
 .types-seg button svg { flex: none; }
+/* the blood-type row wraps on narrow screens instead of pushing the centre column */
+header.bar .hleft > .group { flex-wrap: wrap; }

@@ -16,7 +16,7 @@ import { ExploreNumbers } from "./components/ExploreNumbers";
 import type { FocusInfo } from "./components/CycleChart";
 import type { Cycle } from "./cycles";
 import { allocatePeriods, btColor, compatRadarValues, stabilityOrder, TEXTURED, type CompatMode } from "./compatibility";
-import type { BloodType, DemoData, FlowMode, Granularity, RecordedDay, TimeRange, TypePeriod } from "./types";
+import type { BloodType, DemoData, Granularity, RecordedDay, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
@@ -41,7 +41,6 @@ const PERIOD_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d 
 export function App({ data }: { data: DemoData }) {
   const asOf = useMemo(() => parseDate(data.asOf), [data]);
   const [granularity, setGranularity] = useState<Granularity>("day");
-  const [flowMode, setFlowMode] = useState<FlowMode>("bar");
   /** hovered period and the granularity of the chart it was hovered in (a zoomed chart can show days) */
   const [hover, setHover] = useState<{ d: Date; g: Granularity } | null>(null);
   /** the hovered period as seen by a chart with granularity `g`: the period containing it, or null if `g` is finer */
@@ -274,10 +273,31 @@ export function App({ data }: { data: DemoData }) {
 
       <header className="bar" ref={headerRef}>
         {/* Three columns, the same on every page so nothing jumps when switching [TEAM, 2026-11-13]:
-            left = title over the menu + buttons; centre = View over Period; right = data date and
-            the page's own switch. The centre column stays in the middle of the page. */}
+            left = title over the blood types and buttons; centre = View over Period; right = data date. The centre column stays in the middle of the page. */}
         <div className="hcol hleft">
           <h1>Blood stock report</h1>
+          {/* Blood types as a button row on the left, under the title, instead of a dropdown;
+              quarantine is its own control beside it [TEAM, 2026-11-16, 4.6.19 / 4.6.20; on the left, not in the centre: TEAM, 2026-11-16] */}
+          <div className="group">
+            <span className="label">Types</span>
+            <div className="seg types-seg">
+              {MENU_ORDER.map((bt) => (
+                <button key={bt} aria-pressed={selected.has(bt)} onClick={() => toggle(bt)}
+                  title={`${selected.has(bt) ? "Hide" : "Show"} ${bt}`}>
+                  <svg width="9" height="9" aria-hidden="true"><rect width="9" height="9" rx="2" fill={btColor(bt)} /></svg>{bt}
+                </button>
+              ))}
+            </div>
+            <div className="seg">
+              <button onClick={() => setRh("-")}>Rh−</button>
+              <button onClick={() => setRh("+")}>Rh+</button>
+              <button onClick={() => setRh("all")}>All</button>
+            </div>
+            <label className="chk" title="Count free + quarantined units">
+              <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
+              Quarantine
+            </label>
+          </div>
           <div className="hrow">
             {/* Explore only: own toggles beside the menu (TEAM, 2026-11-13) */}
             {view === "explore" && (
@@ -317,28 +337,6 @@ export function App({ data }: { data: DemoData }) {
               <button aria-pressed={view === "explore"} onClick={() => { setView("explore"); setSelection(null); }}>Explore</button>
             </div>
           </div>
-          {/* Blood types as a button row under View / Period, like Period, instead of a dropdown;
-              quarantine is its own control beside it [TEAM, 2026-11-16, 4.6.19 / 4.6.20] */}
-          <div className="group">
-            <span className="label">Types</span>
-            <div className="seg types-seg">
-              {MENU_ORDER.map((bt) => (
-                <button key={bt} aria-pressed={selected.has(bt)} onClick={() => toggle(bt)}
-                  title={`${selected.has(bt) ? "Hide" : "Show"} ${bt}`}>
-                  <svg width="9" height="9" aria-hidden="true"><rect width="9" height="9" rx="2" fill={btColor(bt)} /></svg>{bt}
-                </button>
-              ))}
-            </div>
-            <div className="seg">
-              <button onClick={() => setRh("-")}>Rh−</button>
-              <button onClick={() => setRh("+")}>Rh+</button>
-              <button onClick={() => setRh("all")}>All</button>
-            </div>
-            <label className="chk" title="Count free + quarantined units">
-              <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
-              Quarantine
-            </label>
-          </div>
           {/* Explore: Day = weekday circle, Week = 52 weeks, Month = 12 months, Season = 4 seasons
               (Season only on Explore; the other pages have no season period) */}
           <div className="group">
@@ -362,16 +360,6 @@ export function App({ data }: { data: DemoData }) {
             <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
             <span className="badge" title={Object.values(data.notes).join("\n")}>AI first view · forecast &amp; future bookings are DEMO</span>
           </div>
-          {view === "type" && (
-            <div className="group">
-              <span className="label">Usage &amp; donations</span>
-              <div className="seg">
-                {(["bar", "line"] as const).map((m) => (
-                  <button key={m} aria-pressed={flowMode === m} onClick={() => setFlowMode(m)}>{m === "bar" ? "Bars" : "Lines"}</button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </header>
 
@@ -467,7 +455,7 @@ export function App({ data }: { data: DemoData }) {
                   average={averageIn(bt, zoomOf({ chart: "type", bt })?.range ?? range)}
                   recorded={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].recorded}
                   forecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].forecast}
-                  flowMode={flowMode} {...panel({ chart: "type", bt })} />
+                  {...panel({ chart: "type", bt })} />
               ))}
           </>)}
         </main>

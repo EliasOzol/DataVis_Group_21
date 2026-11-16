@@ -309,6 +309,9 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 23. **Explore: "Show typical" on from the start.** For now, Explore opens with the typical overlay switched on.
 24. **Overview markers: triangles, orange and blue.** In "Overview: stock as % of desired", a value above desired is an upward-pointing triangle instead of a black dot. Below desired is orange and above desired is blue (orange / blue is a colour-blind safe pair; the shape also tells them apart, V6). `[OPEN]` the shape below desired (a downward triangle would match).
 25. **Font: Segoe UI on all systems.** Use Segoe UI everywhere instead of the system font. Note `[ASSUMPTION]`: Segoe UI is installed on Windows only and its licence does not allow bundling it in a website, so on Mac / Linux the browser falls back to the next font in the list. Fine for now, since the users are mostly on PC (section 1).
+26. **Blood types on the left, not in the centre** `[TEAM, 2026-11-16, built]`. The blood-type button row (4.6.20) sits in the left header column under the title, with Rh− / Rh+ / All and Quarantine beside it. The centre column keeps only View over Period.
+27. **Selected buttons grey, not black** `[TEAM, 2026-11-16, built]`. The selected View, Period and blood-type buttons get a grey background with dark text.
+28. **"Usage & donations: Bars | Lines" switch removed** `[TEAM, 2026-11-16, built]`. Usage and donations are always shown as bars.
 
 **Decisions and build, 2026-11-13** `[TEAM]` (branch `spec-4-6-tweaks`, items 4.6.1, 4.6.2/9, 4.6.5–4.6.12; not 4.6.3/4.6.4):
 
