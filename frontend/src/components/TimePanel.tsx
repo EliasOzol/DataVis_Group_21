@@ -3,7 +3,7 @@
  * x-scale (SPEC V2) and the same interaction: hover a period -> highlighted in
  * every panel, the radar and the table, and its numbers at the pointer (4.6.11);
  * drag -> mark a range (reported on release; shown on every chart with its start and end
- * date, no zoom until "Zoom in", TEAM 2026-11-16); click one period -> zoom in on it (4.6.7).
+ * date, no zoom until "Zoom in", TEAM 2026-11-16); click one period -> marks that period too.
  * While zoomed, a "go back" arrow sits on the chart (4.6.10); a click no longer zooms out.
  */
 import { axisBottom, scaleUtc, select, utcDay, utcFormat, utcMonday, utcMonth, type ScaleTime } from "d3";
@@ -142,7 +142,7 @@ export function TimePanel(p: Props) {
               setDragFrom(toPeriod(e.clientX, e.currentTarget));
             }}
             onPointerUp={() => {
-              // drag = select this range; click without dragging = zoom in on that one period
+              // drag = mark this range; click without dragging = mark that one period
               if (dragRange) p.onBrush(dragRange);
               else if (dragFrom) p.onClickPeriod?.(dragFrom);
               setDragFrom(null);

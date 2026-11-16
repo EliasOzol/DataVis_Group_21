@@ -126,6 +126,7 @@ export function CompatibilityRow(p: Props) {
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
         onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip} rangeTip={rangeTip}
+        onZoomMarked={p.onZoomMarked} onClearMarked={p.onClearMarked}
         height={230} label={`${p.recipient}: stock that could cover this group, stacked by donor type`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;

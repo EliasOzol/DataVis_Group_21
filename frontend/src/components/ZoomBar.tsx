@@ -9,8 +9,11 @@ export interface ZoomProps {
   onZoomOut?: () => void;
   /** set only while zoomed */
   onBack?: () => void;
-  /** click on one period: zoom in on it (4.6.7) */
+  /** click on one period: marks it (TEAM, 2026-11-16: no longer zooms by itself) */
   onClickPeriod?: (d: Date) => void;
+  /** buttons on the box of a marked range: zoom in on it / clear it */
+  onZoomMarked?: () => void;
+  onClearMarked?: () => void;
 }
 
 export function ZoomBar({ zoomLabel, onZoomOut }: ZoomProps) {

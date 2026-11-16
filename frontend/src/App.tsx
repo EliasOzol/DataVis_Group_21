@@ -264,7 +264,8 @@ export function App({ data }: { data: DemoData }) {
       onBrush: (r: TimeRange | null) => setMarked(r ? { ...k, range: r, granularity: g } : null),
       onZoomMarked: marked ? zoomToMarked : undefined,
       onClearMarked: marked ? () => setMarked(null) : undefined,
-      onClickPeriod: (d: Date) => setSelection({ ...k, range: [d, periodEnd(d, g)], granularity: "day" }),
+      // a click marks that one period, like a drag; zoom only via "Zoom in" on its box (TEAM, 2026-11-16)
+      onClickPeriod: (d: Date) => setMarked({ ...k, range: [d, periodEnd(d, g)], granularity: g }),
       onBack: zoom ? clearSelection : undefined,
       // no Back button per chart: one shared Back under the sticky bar (linked zoom)
       zoomLabel: undefined,
@@ -289,7 +290,13 @@ export function App({ data }: { data: DemoData }) {
     const last = at((a) => a.at(-1));
     return first && last ? ` · typical error ${Math.round(first.p)} % (${first.h} day) to ${Math.round(last.p)} % (${last.h} days) of desired` : "";
   }, [data]);
-  const zoomToMarked = () => { if (marked) { setSelection(marked); } };
+  /** zoom to the marked range; one marked week / month opens its days (drill-down, 4.6.7) */
+  const zoomToMarked = () => {
+    if (!marked) return;
+    const g = marked.granularity;
+    const single = g !== "day" && periodEnd(marked.range[0], g).getTime() >= marked.range[1].getTime();
+    setSelection(single ? { ...marked, granularity: "day" } : marked);
+  };
 
   return (
     <div className="app">
