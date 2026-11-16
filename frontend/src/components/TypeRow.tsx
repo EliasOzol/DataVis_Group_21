@@ -86,6 +86,24 @@ export function TypeRow(p: Props) {
       </dl>
     );
   };
+  /** values of a marked range (TEAM, 2026-11-16) */
+  const rangeTip = (r: TimeRange) => {
+    const inR = rec.filter((x) => inRange(x.start, r));
+    const st = inR.flatMap((x) => (x.stock === null ? [] : [x.stock]));
+    if (!inR.length) return null;
+    const sum = (k: "usage" | "donations") => inR.reduce((s, x) => s + x[k], 0);
+    const est = inR.some((x) => x.estimated) ? " ~" : "";
+    return (
+      <dl>
+        {st.length > 0 && <><dt>Stock</dt><dd>{st[0]} → {st.at(-1)}</dd></>}
+        {st.length > 0 && <><dt>Low · high</dt><dd>{Math.min(...st)} · {Math.max(...st)}</dd></>}
+        {st.length > 0 && <><dt>Average</dt><dd>{Math.round(st.reduce((a, b) => a + b, 0) / st.length)} · {pct(st.reduce((a, b) => a + b, 0) / st.length)}</dd></>}
+        <dt><Swatch c="var(--usage)" />Used</dt><dd>{sum("usage")}{est}</dd>
+        <dt><Swatch c="var(--donations)" />Donated</dt><dd>{sum("donations")}{est}</dd>
+        <dt>Net</dt><dd>{sum("donations") - sum("usage") > 0 ? "+" : ""}{sum("donations") - sum("usage")}</dd>
+      </dl>
+    );
+  };
   const flowMax = max(rec.flatMap((r) => [r.usage, r.donations])) ?? 1;
   const unit = p.granularity === "day" ? "day" : p.granularity === "week" ? "week" : "month";
 
@@ -107,7 +125,7 @@ export function TypeRow(p: Props) {
 
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
-        onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip}
+        onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip} rangeTip={rangeTip}
         height={230} label={`${p.bloodType}: stock, usage and donations`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;

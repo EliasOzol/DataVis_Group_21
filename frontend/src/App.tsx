@@ -215,6 +215,14 @@ export function App({ data }: { data: DemoData }) {
     : {};
   const toggle = (bt: BloodType) =>
     setSelected((s) => { const n = new Set(s); if (n.has(bt)) n.delete(bt); else n.add(bt); return n; });
+  /** blood types a hovered quick button (Rh−, Rh+, All, Reset view) would select: shown on the
+   *  type buttons before clicking [TEAM, 2026-11-16] */
+  const [preview, setPreview] = useState<ReadonlySet<BloodType> | null>(null);
+  const rhSet = (sign: "+" | "-" | "all") => new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign)));
+  const previewOn = (s: ReadonlySet<BloodType>) => ({
+    onMouseEnter: () => setPreview(s), onMouseLeave: () => setPreview(null),
+    onFocus: () => setPreview(s), onBlur: () => setPreview(null),
+  });
   const setRh = (sign: "+" | "-" | "all") =>
     setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
   /** Reset view: blood types back to all; the time window, period and other settings stay [TEAM, 2026-11-13] */
@@ -254,6 +262,8 @@ export function App({ data }: { data: DemoData }) {
       onHover: (d: Date | null) => setHover(d ? { d, g } : null),
       window: zoom?.range ?? window,
       onBrush: (r: TimeRange | null) => setMarked(r ? { ...k, range: r, granularity: g } : null),
+      onZoomMarked: marked ? zoomToMarked : undefined,
+      onClearMarked: marked ? () => setMarked(null) : undefined,
       onClickPeriod: (d: Date) => setSelection({ ...k, range: [d, periodEnd(d, g)], granularity: "day" }),
       onBack: zoom ? clearSelection : undefined,
       // no Back button per chart: one shared Back under the sticky bar (linked zoom)
@@ -301,15 +311,16 @@ export function App({ data }: { data: DemoData }) {
             <div className="seg types-seg">
               {MENU_ORDER.map((bt) => (
                 <button key={bt} aria-pressed={selected.has(bt)} onClick={() => toggle(bt)}
+                  className={preview ? (preview.has(bt) ? "preview-on" : "preview-off") : undefined}
                   title={`${selected.has(bt) ? "Hide" : "Show"} ${bt}`}>
                   <svg width="9" height="9" aria-hidden="true"><rect width="9" height="9" rx="2" fill={btColor(bt)} /></svg>{bt}
                 </button>
               ))}
             </div>
             <div className="seg">
-              <button onClick={() => setRh("-")}>Rh−</button>
-              <button onClick={() => setRh("+")}>Rh+</button>
-              <button onClick={() => setRh("all")}>All</button>
+              <button onClick={() => setRh("-")} {...previewOn(rhSet("-"))}>Rh−</button>
+              <button onClick={() => setRh("+")} {...previewOn(rhSet("+"))}>Rh+</button>
+              <button onClick={() => setRh("all")} {...previewOn(rhSet("all"))}>All</button>
             </div>
             <label className="chk" title="Count free + quarantined units">
               <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
@@ -326,7 +337,7 @@ export function App({ data }: { data: DemoData }) {
                 Show typical
               </button>
             )}
-            <button className="linkbtn" onClick={reset} title="Show all blood types again (time window and other settings stay)">Reset view</button>
+            <button className="linkbtn" onClick={reset} {...previewOn(defaultSel)} title="Show all blood types again (time window and other settings stay)">Reset view</button>
             {/* Compatibility only: how shared stock is counted, as a dropdown next to Reset view (TEAM, 2026-11-13) */}
             {view === "compat" && (
               <details className="dropdown">
@@ -445,19 +456,13 @@ export function App({ data }: { data: DemoData }) {
           )}
           {/* linked zoom: ONE way back for all charts, pinned under the sticky bar so it is
               always in reach (TEAM, 2026-11-13: a Back button on every chart looked odd) */}
-          {(selection || marked) && (
-            <div className="zoombar zoom-global" key={`${selection ? rangeText(selection.range, selG) : ""}|${marked ? rangeText(marked.range, marked.granularity) : ""}`}>
+          {selection && (
+            <div className="zoombar zoom-global" key={rangeText(selection.range, selG)}>
               {selection && (
                 <button className="backbtn" onClick={clearSelection}
                   title={`Zoomed: ${rangeText(selection.range, selG)}. Back to the full time window`}>← Back</button>
               )}
-              {/* marked range: zoom only when asked (TEAM, 2026-11-16) */}
-              {marked && (
-                <>
-                  <button className="backbtn" onClick={zoomToMarked} title={`Zoom in on ${rangeText(marked.range, marked.granularity)}`}>Zoom in</button>
-                  <button className="backbtn" onClick={() => setMarked(null)} title="Clear the marked range" aria-label="Clear the marked range">×</button>
-                </>
-              )}
+              {/* Zoom in / × for a marked range sit on the range box on each chart (TEAM, 2026-11-16) */}
             </div>
           )}
           </div>

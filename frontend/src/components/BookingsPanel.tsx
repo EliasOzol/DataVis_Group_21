@@ -83,6 +83,23 @@ export function BookingsPanel(p: Props) {
     return <dl><dt><i>No demo bookings</i></dt><dd></dd></dl>;
   };
 
+  /** totals of a marked range (TEAM, 2026-11-16) */
+  const rangeTip = (r: TimeRange) => {
+    const inR = hist.filter((x) => inRange(x.start, r));
+    if (!inR.length) return null;
+    const tot = (f: (x: BookingHistoryPeriod) => number) => inR.reduce((s, x) => s + f(x), 0);
+    return (
+      <dl>
+        {[...SHOWN_STATUSES].reverse().map((st) => (
+          <span key={st} style={{ display: "contents" }}>
+            <dt><Swatch c={STATUS[st].color} />{STATUS[st].label}</dt><dd>{tot((x) => x.byStatus[st])}</dd>
+          </span>
+        ))}
+        <dt><Swatch c="var(--booked)" />booked</dt><dd>{tot((x) => x.booked)}{inR.some((x) => x.estimated) ? " ~" : ""}</dd>
+      </dl>
+    );
+  };
+
   return (
     <div className="card">
       <div className="rowhead">
@@ -99,7 +116,7 @@ export function BookingsPanel(p: Props) {
       <ZoomBar zoomLabel={p.zoomLabel} onZoomOut={p.onZoomOut} />
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
-        onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip}
+        onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip} rangeTip={rangeTip}
         height={190} label="Bookings, with rebooked, cancelled, cancelled late and no-show on top, all blood types">
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;

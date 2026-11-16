@@ -35,6 +35,11 @@ interface Props {
   onClickPeriod?: (d: Date) => void;
   /** set while this chart is zoomed (axis then labels every period); the arrow itself is in ZoomBar */
   onBack?: () => void;
+  /** values of the whole marked range, shown in a box floating right of the marked area */
+  rangeTip?: (r: TimeRange) => ReactNode;
+  /** buttons on the range box: zoom in on the marked range / clear it (TEAM, 2026-11-16) */
+  onZoomMarked?: () => void;
+  onClearMarked?: () => void;
   /** numbers shown at the pointer for the hovered period; null = no pop-up */
   tooltip?: (d: Date) => ReactNode;
   showAxis?: boolean;
@@ -118,25 +123,7 @@ export function TimePanel(p: Props) {
           {nowX >= 0 && nowX <= innerW && <line x1={nowX} x2={nowX} y1={0} y2={innerH} stroke="var(--axis)" />}
           {p.children(x, innerH)}
           {p.showAxis !== false && <g ref={axisRef} transform={`translate(0,${innerH})`} />}
-          {/* marked range: its first and last day at the two edges (TEAM, 2026-11-16) */}
-          {shownBrush && (() => {
-            const bx0 = Math.max(0, x(shownBrush[0]));
-            const bx1 = Math.min(innerW, x(shownBrush[1]));
-            const first = EDGE_FMT(shownBrush[0]);
-            const last = EDGE_FMT(utcDay.offset(shownBrush[1], -1));
-            const halo = { stroke: "var(--surface)", strokeWidth: 3, paintOrder: "stroke" as const, strokeLinejoin: "round" as const };
-            const st = { fill: "var(--ink)", fontWeight: 600 };
-            return bx1 - bx0 < 150 ? (
-              <text x={(bx0 + bx1) / 2} y={11} textAnchor="middle" style={st} {...halo} pointerEvents="none">
-                {first === last ? first : `${first} – ${last}`}
-              </text>
-            ) : (
-              <g pointerEvents="none">
-                <text x={bx0 + 4} y={11} textAnchor="start" style={st} {...halo}>{first}</text>
-                <text x={bx1 - 4} y={11} textAnchor="end" style={st} {...halo}>{last}</text>
-              </g>
-            );
-          })()}
+          {/* the marked range's dates are only in its box, not above the area (TEAM, 2026-11-16) */}
           <rect
             x={0} y={0} width={innerW} height={innerH} fill="transparent" style={{ cursor: "crosshair" }}
             onPointerMove={(e) => {
@@ -164,6 +151,33 @@ export function TimePanel(p: Props) {
           />
         </g>
       </svg>
+      {/* marked range: its values in a box floating to the right of the area (left if no room) */}
+      {shownBrush && p.rangeTip && (() => {
+        const body = p.rangeTip(shownBrush);
+        if (!body) return null;
+        const right = MARGIN.left + Math.min(innerW, x(shownBrush[1]));
+        const left = MARGIN.left + Math.max(0, x(shownBrush[0]));
+        const room = p.width - right;
+        const style = room >= 170
+          ? { left: right + 8, top: MARGIN.top }
+          : left >= 170
+            ? { left: left - 8, top: MARGIN.top, transform: "translateX(-100%)" }
+            : { left: right - 8, top: MARGIN.top + 16, transform: "translateX(-100%)" };
+        return (
+          <div className="tip range-tip" style={style}>
+            <div className="tip-h range-tip-h">
+              <span>{EDGE_FMT(shownBrush[0])} – {EDGE_FMT(utcDay.offset(shownBrush[1], -1))}</span>
+              {!dragRange && p.onClearMarked && (
+                <button className="tip-close" onClick={p.onClearMarked} title="Clear the marked range" aria-label="Clear the marked range">×</button>
+              )}
+            </div>
+            {body}
+            {!dragRange && p.onZoomMarked && (
+              <button className="backbtn tip-zoom" onClick={p.onZoomMarked}>Zoom in</button>
+            )}
+          </div>
+        );
+      })()}
       {pointer && tipBody && (
         <div className="tip" style={{
           left: flip ? tipLeft - 14 : tipLeft + 14,

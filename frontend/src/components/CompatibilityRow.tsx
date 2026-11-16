@@ -92,6 +92,21 @@ export function CompatibilityRow(p: Props) {
     );
   };
 
+  /** values of a marked range (TEAM, 2026-11-16) */
+  const rangeTip = (r: TimeRange) => {
+    const inR = rows.filter((x) => inRange(x.start, r));
+    if (!inR.length) return null;
+    const t = inR.map(total);
+    const avg = t.reduce((a, b) => a + b, 0) / t.length;
+    return (
+      <dl>
+        <dt>Total</dt><dd>{Math.round(t[0]!)} → {Math.round(t.at(-1)!)}</dd>
+        <dt>Low · high</dt><dd>{Math.round(Math.min(...t))} · {Math.round(Math.max(...t))}</dd>
+        <dt>Average</dt><dd>{Math.round(avg)} · {pct(avg)}</dd>
+        <dt>Desired {p.recipient}</dt><dd>{p.desired}</dd>
+      </dl>
+    );
+  };
   const readout = shown
     ? `Total ${Math.round(total(shown))}${shown.est ? "~" : ""} · ${pct(total(shown))}`
     : "no data";
@@ -110,7 +125,7 @@ export function CompatibilityRow(p: Props) {
 
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
-        onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip}
+        onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip} rangeTip={rangeTip}
         height={230} label={`${p.recipient}: stock that could cover this group, stacked by donor type`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;

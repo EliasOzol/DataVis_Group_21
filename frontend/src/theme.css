@@ -339,6 +339,12 @@ select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px soli
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); padding: 6px 8px; font-size: 12px; font-variant-numeric: tabular-nums;
 }
 .tip .tip-h { font-weight: 600; margin-bottom: 3px; }
+/* values of a marked range: floats beside the marked area (TEAM, 2026-11-16) */
+.tip.range-tip { border-color: var(--donations); z-index: 2; pointer-events: auto; }
+.range-tip-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tip-close { border: 0; background: transparent; color: var(--ink-2); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
+.tip-close:hover { color: var(--ink); }
+.tip-zoom { margin-top: 6px; width: 100%; }
 .tip dl { display: grid; grid-template-columns: auto auto; gap: 1px 12px; margin: 0; }
 .tip dt { color: var(--ink-2); }
 .tip dd { margin: 0; text-align: right; }
@@ -357,5 +363,9 @@ select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px soli
 /* blood types as a button row under View / Period (4.6.20): colour swatch + name */
 .types-seg button { display: inline-flex; align-items: center; gap: 4px; }
 .types-seg button svg { flex: none; }
+/* preview while hovering Rh− / Rh+ / All / Reset view: the types it would select light up,
+   the others fade (TEAM, 2026-11-16) */
+.types-seg button.preview-on { box-shadow: inset 0 0 0 2px var(--ink-2); background: var(--selected); }
+.types-seg button.preview-off { opacity: 0.4; }
 /* blood types, Rh and Quarantine on one line [TEAM, 2026-11-16] */
 header.bar .hleft > .group { flex-wrap: nowrap; white-space: nowrap; }
