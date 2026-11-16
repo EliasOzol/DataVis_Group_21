@@ -3,7 +3,7 @@
  * Follows the hovered period from any time panel (linked view). Click a type to
  * jump to its detail row; double-click to show/hide the row (keyboard: Enter / Space).
  * Hidden types get a dashed, lighter label. Markers (4.6.24): below desired = orange ▼,
- * at / above desired = blue ▲ (shape + colour + text, V6).
+ * above desired = blue ▲, exactly at desired = black dot (shape + colour + text, V6).
  */
 import { lineRadial, curveLinearClosed } from "d3";
 import { useEffect, useRef } from "react";
@@ -30,6 +30,8 @@ interface Props {
 
 const SIZE = 340;
 const R = 108;
+/** room beside the square so the horizontal labels fit inside the picture */
+const PAD = 12;
 const RING_STEPS = [50, 100, 150, 200, 300, 400];
 
 /** A single click waits this long, so a double-click can cancel it (no jump before a show/hide). */
@@ -66,10 +68,11 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
     <div className="card">
       <h2>{title ?? "Overview: stock as % of desired"}</h2>
       <p className="sub">
-        {periodLabel} · {basis ?? (isForecast ? "forecast (demo baseline)" : "recorded")}
+        {periodLabel} · {basis ?? (isForecast ? "forecast" : "recorded")}
         {clipped ? ` · scale stops at ${maxPct} %` : ""}
       </p>
-      <svg width="100%" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="Radar overview of stock as percent of desired">
+      {/* side padding so the left / right labels are not cut off [TEAM, 2026-11-16] */}
+      <svg width="100%" viewBox={`${-PAD} 0 ${SIZE + 2 * PAD} ${SIZE}`} role="img" aria-label="Radar overview of stock as percent of desired">
         <g transform={`translate(${SIZE / 2},${SIZE / 2})`}>
           {RINGS.filter((p) => p !== 100).map((p) => (
             <g key={p}>
@@ -87,7 +90,9 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
             filter={isForecast ? "url(#blur-line)" : undefined} />
           {values.map((v, i) => {
             const a = angle(i) - Math.PI / 2;
-            const below = v.pct !== null && v.pct < 100;
+            // rounded like the label: exactly 100 % = at desired (black dot) [TEAM, 2026-11-16]
+            const atDesired = v.pct !== null && Math.round(v.pct) === 100;
+            const below = v.pct !== null && !atDesired && v.pct < 100;
             const pr = r(v.pct ?? 0);
             const lx = Math.cos(a) * (R + 30);
             const ly = Math.sin(a) * (R + 30);
@@ -105,7 +110,10 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
                   tabIndex={0} role="button" aria-pressed={on}
                   aria-label={`${v.bloodType}: ${pctText}. ${on ? "Shown" : "Hidden"}. Click to open its weather report, double-click to ${on ? "hide" : "show"} it`}>
                   <title>{`Click: open ${v.bloodType} · double-click: ${on ? "hide" : "show"} ${v.bloodType}`}</title>
-                  {v.pct !== null && (
+                  {atDesired && (
+                    <circle cx={Math.cos(a) * pr} cy={Math.sin(a) * pr} r={4.5} fill="var(--stock)" stroke="var(--surface)" strokeWidth={1.5} />
+                  )}
+                  {v.pct !== null && !atDesired && (
                     <path d={below ? "M-6,-4 L6,-4 L0,6 Z" : "M-6,4 L6,4 L0,-6 Z"}
                       transform={`translate(${Math.cos(a) * pr},${Math.sin(a) * pr})`}
                       fill={below ? "var(--below)" : "var(--above)"} stroke="var(--surface)" strokeWidth={1.5} />
@@ -115,7 +123,7 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
                     strokeDasharray={on ? undefined : "2 2"} />
                   <text x={tx} y={ly - 3} textAnchor="middle"
                     style={{ fill: on ? "var(--ink)" : "var(--muted)", fontSize: 13, fontWeight: on ? 700 : 500 }}>
-                    {v.bloodType}{below ? " ▼" : ""}
+                    {v.bloodType}
                   </text>
                   <text x={tx} y={ly + 11} textAnchor="middle" style={{ fill: below ? "var(--below)" : "var(--ink-2)" }}>
                     {v.pct === null ? "no data" : `${Math.round(v.pct)} %${v.estimated ? " ~" : ""}`}
@@ -129,7 +137,8 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
       <div className="legend">
         <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.3" /></svg>desired (100 %)</span>
         <span className="key"><svg width="12" height="10"><path d="M0,1 L12,1 L6,10 Z" fill="var(--below)" /></svg>below desired</span>
-        <span className="key"><svg width="12" height="10"><path d="M0,9 L12,9 L6,0 Z" fill="var(--above)" /></svg>at / above desired</span>
+        <span className="key"><svg width="12" height="10"><path d="M0,9 L12,9 L6,0 Z" fill="var(--above)" /></svg>above desired</span>
+        <span className="key"><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--stock)" /></svg>at desired</span>
       </div>
     </div>
   );

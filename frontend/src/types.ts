@@ -1,6 +1,8 @@
 /** Shapes of demo-data.json (written by Backend/demo_data.py) and app state. */
 
-export const BLOOD_TYPES = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"] as const;
+/** The one blood-type order, used everywhere (charts, radar from the top clockwise, menus, tables,
+ *  compatibility layers bottom → top) [TEAM, 2026-11-16]. */
+export const BLOOD_TYPES = ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"] as const;
 export type BloodType = (typeof BLOOD_TYPES)[number];
 
 export interface RecordedDay {
@@ -48,8 +50,14 @@ export interface BookingHistoryDay {
   /** Aflyst + Sent aflyst + Udeblevet (which statuses count is OPEN, SPEC 3.1) */
   cancelled: number;
   cancelledEst: boolean;
+  /** counts per status: Ombooket, Aflyst, Sent aflyst, Udeblevet (shown one by one, TEAM 2026-11-16) */
   byStatus: Record<string, number>;
+  byStatusEst?: Record<string, boolean>;
 }
+
+/** Booking statuses drawn one by one on top of the booked bar, bottom → top [TEAM, 2026-11-16]. */
+export const SHOWN_STATUSES = ["Ombooket", "Aflyst", "Sent aflyst", "Udeblevet"] as const;
+export type ShownStatus = (typeof SHOWN_STATUSES)[number];
 
 export interface DemoData {
   asOf: string;
@@ -63,6 +71,8 @@ export interface BookingHistoryPeriod {
   start: Date;
   booked: number;
   cancelled: number;
+  /** per shown status, summed over the period */
+  byStatus: Record<ShownStatus, number>;
   estimated: boolean;
 }
 

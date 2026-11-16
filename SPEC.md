@@ -179,7 +179,7 @@ Raw files live in `Backend/Raw data/` and are committed to the team's git reposi
 
 Added 2026-11-12. Prototype on its own branch `compatibility-stacked-view` (not main) `[TEAM, go-ahead 2026-11-12]`. Header switch "View: Per blood type | Compatibility"; the blood-type selection picks the recipient groups. Code: `frontend/src/compatibility.ts` (rules, stability order, shared split) and `components/CompatibilityRow.tsx`.
 
-- Stability order on the current data (bottom → top): A-, O+, A+, B+, O-, B-, AB+, AB-.
+- Stability order on the current data (bottom → top): A-, O+, A+, B+, O-, B-, AB+, AB-. Replaced 2026-11-16 by the one blood-type order O-, O+, A-, A+, B-, B+, AB-, AB+ (4.6.41).
 - One fixed colour per blood type in this view only (placeholder, V7), chosen so touching layers pass the colour-blind check in light and dark mode for this order. If the data changes the order, re-check. To be replaced by the team palette (5.1, 4.6.15).
 - Header switch "Compatible stock: Spread evenly | All compatible added" (only in this view). The radar follows it: % of desired per recipient group under the chosen mode. In "All compatible added" the radar scale stops at 400 % (AB+ can be over 4000 %); labels keep the true value.
 
@@ -312,6 +312,22 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 26. **Blood types on the left, not in the centre** `[TEAM, 2026-11-16, built]`. The blood-type button row (4.6.20) sits in the left header column under the title, with Rh− / Rh+ / All and Quarantine beside it. The centre column keeps only View over Period.
 27. **Selected buttons grey, not black** `[TEAM, 2026-11-16, built]`. The selected View, Period and blood-type buttons get a grey background with dark text.
 28. **"Usage & donations: Bars | Lines" switch removed** `[TEAM, 2026-11-16, built]`. Usage and donations are always shown as bars.
+
+**Additions, 2026-11-16 (second round)** `[TEAM]` (all built on main the same day):
+
+29. **Forecast in Compatibility.** Each recipient chart shows the demo forecast of its total (blurred band + line, V3). The per-type forecast (mid, lo, hi) is divided with the same rule as the recorded stock and summed per group. Every type at its lo (or hi) at once makes the range wider than a true range of the sum: fine for the demo.
+30. **Bookings: no glitchy blur.** The future demo bars are blurred as one group (blurring each thin bar on its own cut the blur into odd strips). Expected cancellations fade out above the demo bar.
+31. **Booking statuses one by one.** Rebooked (Ombooket), cancelled (Aflyst), cancelled late (Sent aflyst) and no-show (Udeblevet) are each a segment, stacked right on top of the booked bar, not merged into "cancelled". They sit above "booket" because "booket" seems to exclude them already (3.1, open question 3). The per-bar "−n (p %)" labels are gone; the numbers are in the pop-up and the readout. Colours: booked grey, statuses one orange scale light → dark (CVD ΔE ≥ 17 between touching segments).
+32. **"Wrong numbers" (50 above the 50 line).** The numbers were right: A- donations in the week of 5 Jan 2026 were 50, drawn on the bar scale (right axis) but read against the stock gridlines (left axis). Fix: stock and bars now sit in two separate parts of the chart, each with its own axis and gridlines.
+33. **Right axis.** No tick marks (they read as minus signs), four values instead of two, with its own gridlines in the bar part.
+34. **Bar colours (Per blood type) not blood-type colours.** Used = purple `#6a3d9a`, donated = teal `#239486` (CVD ΔE ≥ 46).
+35. **Header.** Left: bigger title, blood types + Rh−/Rh+/All + Quarantine on one line. Centre: Reset view (and Show typical / Compatible stock on their pages). Right: data date, View, Period, on every page.
+36. **No explanation card in Compatibility.** (It also held "Exploration only, not clinical advice", see 4.5.)
+37. **Time window compact.** No title row; the quick buttons are stacked on the right; smaller knobs.
+38. **Overview markers.** Above desired = blue ▲ ("above desired"), below = orange ▼, exactly at desired (rounded 100 %) = black dot. No ▼ in the labels. Side padding so the left / right labels are not cut off.
+39. **Desired and average labels on the same side** (left, above their lines; when the lines are close, the lower label goes under its line).
+40. **Demo text removed** from the header badge and from the forecast (legend, chart, pop-ups). The bookings legend still says "demo" for future bookings.
+41. **One blood-type order everywhere: O-, O+, A-, A+, B-, B+, AB-, AB+.** Charts, menus, tables, the overview radar (O- at the top, clockwise) and the compatibility layers (bottom → top). This replaces the stability order of 4.5 for the layers. Colour check for this order: closest touching pair B+ / AB- (deuteranopia, ΔE 15), above the target 8.
 
 **Decisions and build, 2026-11-13** `[TEAM]` (branch `spec-4-6-tweaks`, items 4.6.1, 4.6.2/9, 4.6.5–4.6.12; not 4.6.3/4.6.4):
 
@@ -457,7 +473,7 @@ Open http://localhost:5173 in the browser. Stop the server with Ctrl+C in that w
 | Must | Stock line, desired dashed, forecast blurred (V3, V5) | in layout test (demo baseline) |
 | Must | Bookings with visible cancellation uncertainty (V4) | in layout test (demo data) |
 | Must | Linked highlighting across all views + numbers table | in layout test |
-| Must | Clear "DEMO" labelling of forecast and bookings | in layout test |
+| Must | Clear "DEMO" labelling of forecast and bookings | changed `[TEAM, 2026-11-16]`: demo text removed from the forecast and the header (4.6.40); bookings legend still says demo |
 | Must | Team decision: which stock number (free / +reserved), and meaning of day/week/month | `[OPEN]` |
 | Should | Team palette (replace placeholders, colour-blind safe), colours in 5.1 (4.6.15) | built on main (compatibility layers + blood-type buttons) |
 | Should | UI language decided (Danish or English) | `[OPEN]` |

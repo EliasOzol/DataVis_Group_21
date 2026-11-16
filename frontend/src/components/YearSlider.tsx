@@ -91,14 +91,9 @@ export function YearSlider({ start, end, value, onChange, onReset }: Props) {
   };
 
   return (
-    <div className="card slider">
-      <div className="rowhead">
-        <h2>Time window</h2>
-        <span className="readout">
-          <button className="linkbtn" onClick={() => onChange([start, end])}>All years</button>
-          <button className="linkbtn" style={{ marginLeft: 4 }} onClick={onReset}>Latest weeks</button>
-        </span>
-      </div>
+    // compact: no title row; the two quick buttons sit in a column on the right [TEAM, 2026-11-16: too tall]
+    <div className="card slider" role="group" aria-label="Time window">
+      <div className="slider-main">
       {/* date labels exactly above each knob; merged into one label when the knobs are close */}
       <div className="knob-labels">
         {(b - a) / total < 0.16 ? (
@@ -130,6 +125,11 @@ export function YearSlider({ start, end, value, onChange, onReset }: Props) {
             </button>
           );
         })}
+      </div>
+      </div>
+      <div className="slider-quick">
+        <button className="linkbtn" onClick={() => onChange([start, end])}>All years</button>
+        <button className="linkbtn" onClick={onReset}>Latest weeks</button>
       </div>
     </div>
   );

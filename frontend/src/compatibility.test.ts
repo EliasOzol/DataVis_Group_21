@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocatePeriods, canGive, compatRadarValues, donorsFor, fairLevel, fullCoverage, recipientsOf, sharedSplit, spikiness, stabilityOrder } from "./compatibility";
+import { allocatePeriods, canGive, forecastPeriods, compatRadarValues, donorsFor, fairLevel, fullCoverage, recipientsOf, sharedSplit, spikiness, stabilityOrder } from "./compatibility";
 import type { BloodType, RecordedDay } from "./types";
 import { BLOOD_TYPES } from "./types";
 
@@ -138,5 +138,26 @@ describe("sharedSplit", () => {
   it("fair level is limited by O-, which only O- can use", () => {
     // O- recipients can only get O-: level <= 5/10
     expect(fairLevel({ ...all(50), "O-": 5 }, desired)).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe("forecastPeriods (TEAM 2026-11-16: forecast in the compatibility view)", () => {
+  const fc = (mid: number) => [{ start: new Date(0), through: new Date(0), mid, lo: mid - 10, hi: mid + 10 }];
+  const f = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, fc(100)])) as unknown as Parameters<typeof forecastPeriods>[0];
+  const win = [new Date(-1), new Date(1)] as const;
+  it("all compatible added: AB+ gets every type, O- only its own", () => {
+    const out = forecastPeriods(f, all(100), "full", win);
+    expect(out["AB+"][0]).toMatchObject({ mid: 800, lo: 720, hi: 880 });
+    expect(out["O-"][0]).toMatchObject({ mid: 100, lo: 90, hi: 110 });
+  });
+  it("spread evenly: the groups add up to the total forecast, lo <= mid <= hi", () => {
+    const out = forecastPeriods(f, all(100), "split", win);
+    const mids = BLOOD_TYPES.map((bt) => out[bt][0]!.mid);
+    expect(mids.reduce((a, b) => a + b, 0)).toBeCloseTo(800);
+    for (const bt of BLOOD_TYPES) {
+      const p = out[bt][0]!;
+      expect(p.lo).toBeLessThanOrEqual(p.mid);
+      expect(p.mid).toBeLessThanOrEqual(p.hi);
+    }
   });
 });

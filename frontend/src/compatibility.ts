@@ -6,7 +6,7 @@
  * (A, B, RhD) the donor has. O- has none (gives to all), AB+ has all (gets from all).
  */
 import type { RadarValue } from "./data";
-import type { BloodType, RecordedDay, TypePeriod } from "./types";
+import type { BloodType, ForecastPeriod, RecordedDay, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
 function antigens(bt: BloodType): { a: boolean; b: boolean; d: boolean } {
@@ -258,6 +258,48 @@ export function allocatePeriods(
  * for the period starting `at`. Recorded only: a period without complete stock
  * gives "no data".
  */
+/** Forecast of the compatible stock for one recipient group: demo, a range (V4). */
+export interface CompatForecast { start: Date; mid: number; lo: number; hi: number }
+
+/**
+ * Forecast in the compatibility view [TEAM, 2026-11-16]: the per-type demo forecast
+ * (mid, lo, hi) is divided over the groups with the same rule as the recorded stock,
+ * once for each of the three values, and summed per recipient. Taking every type at
+ * its lo (or hi) at once makes the range wider than a true range of the sum would be:
+ * conservative, fine for the demo baseline.
+ */
+export function forecastPeriods(
+  forecast: Record<BloodType, readonly ForecastPeriod[]>,
+  desired: Record<BloodType, number>,
+  mode: CompatMode,
+  window: readonly [Date, Date],
+  included: ReadonlySet<BloodType> = new Set(BLOOD_TYPES),
+): Record<BloodType, CompatForecast[]> {
+  const asPeriods = (k: "mid" | "lo" | "hi") => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt,
+    forecast[bt].map((f): TypePeriod => ({ start: f.start, stock: f[k], usage: 0, donations: 0,
+      estimated: false, stockEst: false, usageEst: false, donationsEst: false }))])) as Record<BloodType, TypePeriod[]>;
+  const totals = (k: "mid" | "lo" | "hi") => {
+    const m = new Map<number, Record<BloodType, number>>();
+    for (const per of allocatePeriods(asPeriods(k), desired, mode, window, included)) {
+      m.set(per.start.getTime(), Object.fromEntries(BLOOD_TYPES.map((r) =>
+        [r, Object.values(per.alloc[r]).reduce((s, v) => s + (v ?? 0), 0)])) as Record<BloodType, number>);
+    }
+    return m;
+  };
+  const [mid, lo, hi] = [totals("mid"), totals("lo"), totals("hi")];
+  const out = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, [] as CompatForecast[]])) as Record<BloodType, CompatForecast[]>;
+  for (const [t, m] of [...mid.entries()].sort((a, b) => a[0] - b[0])) {
+    const l = lo.get(t);
+    const h = hi.get(t);
+    if (!l || !h) continue;
+    for (const bt of BLOOD_TYPES) {
+      const v = [l[bt], m[bt], h[bt]];
+      out[bt].push({ start: new Date(t), mid: m[bt], lo: Math.min(...v), hi: Math.max(...v) });
+    }
+  }
+  return out;
+}
+
 export function compatRadarValues(
   recorded: Record<BloodType, readonly TypePeriod[]>,
   desired: Record<BloodType, number>,

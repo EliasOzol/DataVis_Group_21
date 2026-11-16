@@ -119,3 +119,16 @@ describe("aggregateBookingHistory", () => {
     expect(out[0]).toMatchObject({ booked: 150, cancelled: 15, estimated: true });
   });
 });
+
+describe("aggregateBookingHistory per status (TEAM 2026-11-16)", () => {
+  it("sums each shown status per week, missing statuses count as 0, and flags estimated statuses", () => {
+    const d = (date: string, byStatus: Record<string, number>, byStatusEst: Record<string, boolean> = {}) =>
+      ({ date, booked: 100, bookedEst: false, cancelled: 0, cancelledEst: false, byStatus, byStatusEst });
+    const out = aggregateBookingHistory([
+      d("2026-09-28", { Ombooket: 4, Aflyst: 3, "Sent aflyst": 2, Udeblevet: 1 }),
+      d("2026-09-29", { Ombooket: 6 }, { Udeblevet: true }),
+    ], "week");
+    expect(out[0]!.byStatus).toEqual({ Ombooket: 10, Aflyst: 3, "Sent aflyst": 2, Udeblevet: 1 });
+    expect(out[0]!.estimated).toBe(true);
+  });
+});

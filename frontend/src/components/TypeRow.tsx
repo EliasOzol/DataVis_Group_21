@@ -3,11 +3,13 @@
  * (temperature line + rain bars): stock as a line in the upper part, usage and
  * donations as grouped bars in the lower band, same time axis [TEAM idea].
  *
- * Two y-axes: stock (left) and units per period (right, bars only). The bars use
- * only the lower 40 % of the panel so the two scales do not mix visually.
+ * Two y-axes: stock (left) and units per period (right, bars only). Stock sits in the
+ * upper part and the bars in their own lower band, separated, each with its own
+ * gridlines, so a bar is never read against the stock gridlines [TEAM, 2026-11-16: a
+ * donations bar of 50 looked "above the 50 line", which was the stock scale].
  */
 import { area, line, max, scaleLinear, type ScaleTime } from "d3";
-import { groupedBars, inRange, periodEnd, periodStart } from "../data";
+import { groupedBars, inRange, periodEnd } from "../data";
 import type { BloodType, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
 import { TimePanel } from "./TimePanel";
 import { YAxis } from "./YAxis";
@@ -33,7 +35,8 @@ interface Props extends ZoomProps {
   onBrush: (r: TimeRange | null) => void;
 }
 
-const BAR_BAND = 0.4; // bars use the lower 40 % of the panel
+const BAR_BAND = 0.38; // bars use the lower 38 % of the panel
+const SEP = 16; // gap between the stock part and the bar band
 
 export const Swatch = ({ c, hatch }: { c: string; hatch?: string }) => (
   <svg width="9" height="9" style={{ marginRight: 4, verticalAlign: "-1px" }} aria-hidden="true">
@@ -41,6 +44,17 @@ export const Swatch = ({ c, hatch }: { c: string; hatch?: string }) => (
     {hatch && <rect width="9" height="9" rx="2" fill={`url(#${hatch})`} />}
   </svg>
 );
+
+/**
+ * Desired and average labels both on the left, above their lines [TEAM, 2026-11-16: same side].
+ * When the two lines are too close, the lower line's label goes below its line.
+ */
+export function refLabelY(yDes: number, yAvg: number | null): { des: number; avg: number } {
+  const above = (v: number) => v - 4;
+  const below = (v: number) => v + 12;
+  if (yAvg === null || Math.abs(yAvg - yDes) >= 13) return { des: above(yDes), avg: above(yAvg ?? 0) };
+  return yAvg > yDes ? { des: above(yDes), avg: below(yAvg) } : { des: below(yDes), avg: above(yAvg) };
+}
 
 const mid = (x: ScaleTime<number, number>, start: Date, g: Granularity) =>
   (x(start) + x(periodEnd(start, g))) / 2;
@@ -68,7 +82,7 @@ export function TypeRow(p: Props) {
         {r && r.stock !== null && <><dt>Stock</dt><dd>{r.stock}{r.stockEst ? " ~" : ""} · {pct(r.stock)}</dd></>}
         {r && <><dt><Swatch c="var(--usage)" />Used</dt><dd>{r.usage}{r.usageEst ? " ~" : ""}</dd></>}
         {r && <><dt><Swatch c="var(--donations)" />Donated</dt><dd>{r.donations}{r.donationsEst ? " ~" : ""}</dd></>}
-        {f && <><dt><i>Forecast (demo)</i></dt><dd><i>{Math.round(f.lo)}–{Math.round(f.hi)}</i></dd></>}
+        {f && <><dt><i>Forecast</i></dt><dd><i>{Math.round(f.lo)}–{Math.round(f.hi)}</i></dd></>}
         <dt>Desired</dt><dd>{p.desired}</dd>
       </dl>
     );
@@ -95,11 +109,12 @@ export function TypeRow(p: Props) {
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
         onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip}
-        height={230} label={`${p.bloodType}: stock, usage and donations`}>
+        height={270} label={`${p.bloodType}: stock, usage and donations`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;
-          const y = scaleLinear().domain([0, stockMax * 1.08]).range([h, 0]).nice();
-          const yBar = scaleLinear().domain([0, flowMax]).range([h, h * (1 - BAR_BAND)]).nice();
+          const bandTop = h * (1 - BAR_BAND);
+          const y = scaleLinear().domain([0, stockMax * 1.08]).range([bandTop - SEP, 0]).nice();
+          const yBar = scaleLinear().domain([0, flowMax]).range([h, bandTop]).nice();
           const recLine = line<TypePeriod>()
             .defined((d) => d.stock !== null)
             .x((d) => mid(x, d.start, p.granularity))
@@ -112,7 +127,7 @@ export function TypeRow(p: Props) {
           const band = area<(typeof fcPts)[number]>().x(fx).y0((d) => y(d.lo)).y1((d) => y(d.hi));
           const fcLine = line<(typeof fcPts)[number]>().x(fx).y((d) => y(d.mid));
           const yDes = y(p.desired);
-          const nowX = x(periodEnd(periodStart(p.asOf, "day"), "day"));
+          const ly = refLabelY(yDes, p.average === null ? null : y(p.average));
 
           // usage + donations always as bars (Bars / Lines switch removed, TEAM 2026-11-16)
           const bars = rec.map((r) => {
@@ -130,12 +145,12 @@ export function TypeRow(p: Props) {
           return (
             <>
               <YAxis y={y} width={x1} label="Stock" />
-              <YAxis y={yBar} width={x1} side="right" ticks={2} grid={false} />
-              <text x={x1 + 6} y={h * (1 - BAR_BAND) - 8}>per {unit}</text>
+              <line x1={0} x2={x1} y1={bandTop - SEP / 2} y2={bandTop - SEP / 2} stroke="var(--axis)" />
+              <YAxis y={yBar} width={x1} side="right" ticks={4} />
+              <text x={x1 + 6} y={bandTop - 4}>per {unit}</text>
               {bars}
               {/* desired stock: crisp dashed line, only use of dashes (V5) */}
               <line x1={0} x2={x1} y1={yDes} y2={yDes} stroke="var(--desired)" strokeDasharray="5 4" strokeWidth={1.2} />
-              <text x={4} y={yDes - 4}>desired {p.desired}</text>
               {/* average stock (4.6.5): thin solid muted line, not dashed (V5), not blurred (V3) */}
               {p.average !== null && (
                 <>
@@ -147,7 +162,6 @@ export function TypeRow(p: Props) {
                 <>
                   <path d={band(fcPts) ?? ""} fill="var(--stock)" opacity={0.18} filter="url(#blur-soft)" />
                   <path d={fcLine(fcPts) ?? ""} fill="none" stroke="var(--stock)" strokeWidth={2} opacity={0.75} filter="url(#blur-line)" />
-                  {nowX < x1 && <text x={nowX + 4} y={10}>demo</text>}
                 </>
               )}
               {/* stock line on top, with a surface halo so it stays readable over bars */}
@@ -155,9 +169,9 @@ export function TypeRow(p: Props) {
               <path d={recLine(rec) ?? ""} fill="none" stroke="var(--stock)" strokeWidth={2} />
               {/* average label last, with a surface halo, so the stock line never runs through it */}
               {p.average !== null && (
-                <text x={x1 - 4} y={y(p.average) - 4} textAnchor="end" stroke="var(--surface)" strokeWidth={3}
-                  paintOrder="stroke" strokeLinejoin="round">average {Math.round(p.average)}</text>
+                <text x={4} y={ly.avg} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round">average {Math.round(p.average)}</text>
               )}
+              <text x={4} y={ly.des} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round">desired {p.desired}</text>
             </>
           );
         }}

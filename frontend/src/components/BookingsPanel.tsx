@@ -1,14 +1,17 @@
 /**
  * Bookings, all blood types together (Booking.csv has no blood type, SPEC 3.1).
- * Past: REAL history, ONE bar per period (4.6.12): its full height = booked; the
- * cancelled part is the hatched top, marked as removed, with "−n (p %)" above it
- * when there is room. The solid part below is what was not cancelled.
- * Future: DEMO bookings, blurred (V3/V5); cancelled shown as a blurred range,
- * never one exact number (V4).
+ * Past: REAL history, ONE bar per period. The solid bottom part = booked ("booket");
+ * on top of it, touching (4.6.16), one segment per status [TEAM, 2026-11-16]:
+ * rebooked (Ombooket), cancelled (Aflyst), cancelled late (Sent aflyst), no-show
+ * (Udeblevet), each in its own shade, not merged into one "cancelled".
+ * Stacked above "booket" because "booket" seems to exclude them already (SPEC 3.1,
+ * open question 3).
+ * Future: DEMO bookings, softly blurred as one group (V3/V5); the expected
+ * cancellations fade out above the bar, never one exact number (V4).
  */
 import { max, scaleLinear } from "d3";
-import { cancelShare, groupedBars, inRange, periodEnd } from "../data";
-import type { BookingHistoryPeriod, BookingPeriod, Granularity, TimeRange } from "../types";
+import { groupedBars, inRange, periodEnd } from "../data";
+import { SHOWN_STATUSES, type BookingHistoryPeriod, type BookingPeriod, type Granularity, type ShownStatus, type TimeRange } from "../types";
 import { TimePanel } from "./TimePanel";
 import { Swatch } from "./TypeRow";
 import { YAxis } from "./YAxis";
@@ -27,27 +30,32 @@ interface Props extends ZoomProps {
   onBrush: (r: TimeRange | null) => void;
 }
 
-/** cancelled as % of all bookings made (booked + cancelled): never over 100 % */
-const pctText = (c: number, b: number) => {
-  const s = cancelShare(c, b);
-  return s === null ? "–" : `${Math.round(s)} %`;
+/** label and colour token per status (theme.css), bottom → top */
+export const STATUS: Record<ShownStatus, { label: string; color: string }> = {
+  "Ombooket": { label: "rebooked", color: "var(--st-rebooked)" },
+  "Aflyst": { label: "cancelled", color: "var(--st-cancelled)" },
+  "Sent aflyst": { label: "cancelled late", color: "var(--st-late)" },
+  "Udeblevet": { label: "no-show", color: "var(--st-noshow)" },
 };
+
+const stackTotal = (d: BookingHistoryPeriod) => d.booked + SHOWN_STATUSES.reduce((s, st) => s + d.byStatus[st], 0);
 
 export function BookingsPanel(p: Props) {
   const hist = p.history.filter((d) => inRange(d.start, p.window));
   const demo = p.demo.filter((d) => inRange(d.start, p.window));
-  const yMax = max([...hist.map((d) => d.booked), ...demo.map((b) => b.booked)]) ?? 1;
+  const yMax = max([...hist.map(stackTotal), ...demo.map((b) => 2 * b.booked - b.lo)]) ?? 1;
   const hk = p.hovered?.getTime();
   const hh = hk === undefined ? undefined : hist.find((b) => b.start.getTime() === hk);
   const hd = hk === undefined ? undefined : demo.find((b) => b.start.getTime() === hk);
 
   let readout = "";
   if (hh) {
-    readout = `Booked ${hh.booked} · cancelled ${hh.cancelled}${hh.estimated ? "~" : ""} (${pctText(hh.cancelled, hh.booked)})`;
+    readout = `Booked ${hh.booked} · ` + SHOWN_STATUSES.map((st) => `${STATUS[st].label} ${hh.byStatus[st]}`).join(" · ")
+      + (hh.estimated ? " ~" : "");
   } else if (hd) {
     readout = `Demo: booked ${hd.booked} · cancelled ${Math.round(hd.booked - hd.hi)}–${Math.round(hd.booked - hd.lo)}`;
   } else if (p.hovered && p.hovered <= p.asOf) {
-    readout = "Booked 0 · cancelled 0";
+    readout = "Booked 0";
   }
 
   const tooltip = (d: Date) => {
@@ -56,26 +64,22 @@ export function BookingsPanel(p: Props) {
     const f = demo.find((b) => b.start.getTime() === t);
     if (h) return (
       <dl>
-        <dt><Swatch c="var(--booked)" />Booked</dt><dd>{h.booked}</dd>
-        <dt><Swatch c="var(--surface)" hatch="hatch-cancel" />Cancelled</dt>
-        <dd>−{h.cancelled}{h.estimated ? " ~" : ""} ({pctText(h.cancelled, h.booked)})</dd>
-        <dt>Not cancelled</dt><dd>{Math.max(0, h.booked - h.cancelled)}</dd>
+        {[...SHOWN_STATUSES].reverse().map((st) => (
+          <span key={st} style={{ display: "contents" }}>
+            <dt><Swatch c={STATUS[st].color} />{STATUS[st].label}</dt><dd>{h.byStatus[st]}</dd>
+          </span>
+        ))}
+        <dt><Swatch c="var(--booked)" />booked</dt><dd>{h.booked}{h.estimated ? " ~" : ""}</dd>
       </dl>
     );
     if (f) return (
       <dl>
-        <dt><i>Booked (demo)</i></dt><dd><i>{f.booked}</i></dd>
-        <dt><i>Cancelled</i></dt><dd><i>{Math.round(f.booked - f.hi)}–{Math.round(f.booked - f.lo)}</i></dd>
+        <dt><i>booked (demo)</i></dt><dd><i>{f.booked}</i></dd>
+        <dt><i>cancelled (demo)</i></dt><dd><i>{Math.round(f.booked - f.hi)}–{Math.round(f.booked - f.lo)}</i></dd>
       </dl>
     );
-    // no rows that day: in the past that means no bookings (SPEC 3.1, assumption), so show 0s
-    // like the blood-type charts do, instead of "no data" [TEAM, 2026-11-13]
-    if (d <= p.asOf) return (
-      <dl>
-        <dt><Swatch c="var(--booked)" />Booked</dt><dd>0</dd>
-        <dt><Swatch c="var(--surface)" hatch="hatch-cancel" />Cancelled</dt><dd>0</dd>
-              </dl>
-    );
+    // no rows that day: in the past that means no bookings (SPEC 3.1, assumption) [TEAM, 2026-11-13]
+    if (d <= p.asOf) return <dl><dt><Swatch c="var(--booked)" />booked</dt><dd>0</dd></dl>;
     return <dl><dt><i>No demo bookings</i></dt><dd></dd></dl>;
   };
 
@@ -87,62 +91,64 @@ export function BookingsPanel(p: Props) {
       </div>
       <div className="legend">
         <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--booked)" /></svg>booked</span>
-        <span className="key"><svg width="12" height="12"><rect x="0.5" y="0.5" width="11" height="11" rx="2" fill="url(#hatch-cancel)" stroke="var(--cancelled)" /></svg>cancelled</span>
+        {SHOWN_STATUSES.map((st) => (
+          <span key={st} className="key" title={st}><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={STATUS[st].color} /></svg>{STATUS[st].label}</span>
+        ))}
         <span className="key"><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="var(--booked)" opacity="0.4" filter="url(#blur-soft)" /></svg>demo</span>
       </div>
       <ZoomBar zoomLabel={p.zoomLabel} onZoomOut={p.onZoomOut} />
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
         onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip}
-        height={190} label="Bookings, with the cancelled part on top, all blood types">
+        height={190} label="Bookings, with rebooked, cancelled, cancelled late and no-show on top, all blood types">
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;
-          const sample = hist[0] ?? demo[0];
-          const barW = sample ? (groupedBars(x(sample.start), x(periodEnd(sample.start, p.granularity)), 1)[0]?.w ?? 0) : 0;
-          const labels = barW >= 24 ? (barW >= 62 ? 1 : 2) : 0; // lines of label text above each bar
-          const y = scaleLinear().domain([0, yMax * (labels ? 1.2 : 1.08)]).range([h, 0]).nice();
+          const y = scaleLinear().domain([0, yMax * 1.05]).range([h, 0]).nice();
           return (
             <>
+              <defs>
+                {/* demo: expected cancellations fade out upwards (uncertain, V4) */}
+                <linearGradient id="demo-cancel-fade" x1="0" y1="1" x2="0" y2="0">
+                  <stop offset="0" style={{ stopColor: "var(--st-cancelled)" }} stopOpacity={0.55} />
+                  <stop offset="1" style={{ stopColor: "var(--st-cancelled)" }} stopOpacity={0} />
+                </linearGradient>
+              </defs>
               <YAxis y={y} width={x1} label="Bookings" />
               {hist.map((d) => {
                 const [b] = groupedBars(x(d.start), x(periodEnd(d.start, p.granularity)), 1);
                 if (!b) return null;
-                const c = Math.min(d.cancelled, d.booked);
-                const yKept = y(d.booked - c);
-                const yTop = y(d.booked);
-                // cancelled part sits right on the kept part, no gap: one bar (4.6.16)
-                const cancelH = Math.max(0, yKept - yTop);
-                const num = `−${d.cancelled}${d.estimated ? "~" : ""}`;
-                const pc = pctText(d.cancelled, d.booked);
-                const cx = b.x + b.w / 2;
+                let base = d.booked;
                 return (
                   <g key={d.start.getTime()}>
-                    <rect x={b.x} width={b.w} y={yKept} height={h - yKept} fill="var(--booked)" />
-                    {cancelH > 0 && (
-                      <rect x={b.x + 0.5} width={Math.max(0, b.w - 1)} y={yTop + 0.5} height={Math.max(0, cancelH - 0.5)}
-                        fill="url(#hatch-cancel)" stroke="var(--cancelled)" strokeWidth={1} />
-                    )}
-                    {labels === 1 && <text x={cx} y={yTop - 4} textAnchor="middle" style={{ fill: "var(--ink-2)" }}>{num} ({pc})</text>}
-                    {labels === 2 && (
-                      <text x={cx} y={yTop - 16} textAnchor="middle" style={{ fill: "var(--ink-2)" }}>
-                        <tspan x={cx}>{num}</tspan><tspan x={cx} dy={12}>{pc}</tspan>
-                      </text>
-                    )}
+                    <rect x={b.x} width={b.w} y={y(d.booked)} height={h - y(d.booked)} fill="var(--booked)" />
+                    {/* statuses stacked right on top, no gaps (4.6.16) */}
+                    {SHOWN_STATUSES.map((st) => {
+                      const v = d.byStatus[st];
+                      if (v <= 0) return null;
+                      const top = base + v;
+                      const r = <rect key={st} x={b.x} width={b.w} y={y(top)} height={y(base) - y(top)} fill={STATUS[st].color} />;
+                      base = top;
+                      return r;
+                    })}
                   </g>
                 );
               })}
-              {demo.map((d) => {
-                const [b] = groupedBars(x(d.start), x(periodEnd(d.start, p.granularity)), 1);
-                if (!b) return null;
-                // kept for sure up to lo · uncertain lo–hi (blurred) · cancelled for sure above hi
-                return (
-                  <g key={d.start.getTime()}>
-                    <rect x={b.x} width={b.w} y={y(d.lo)} height={h - y(d.lo)} fill="var(--booked)" opacity={0.4} filter="url(#blur-soft)" />
-                    <rect x={b.x} width={b.w} y={y(d.hi)} height={Math.max(2, y(d.lo) - y(d.hi))} fill="var(--cancelled)" opacity={0.5} filter="url(#blur-soft)" />
-                    <rect x={b.x} width={b.w} y={y(d.booked)} height={Math.max(0, y(d.hi) - y(d.booked))} fill="url(#hatch-cancel)" opacity={0.5} />
-                  </g>
-                );
-              })}
+              {/* demo bars blurred as ONE group: blurring each thin bar on its own clipped the
+                  blur into a glitchy strip (TEAM, 2026-11-16) */}
+              <g filter="url(#blur-soft)" opacity={0.55}>
+                {demo.map((d) => {
+                  const [b] = groupedBars(x(d.start), x(periodEnd(d.start, p.granularity)), 1);
+                  if (!b) return null;
+                  const cancelHi = d.booked - d.lo; // most cancellations expected
+                  return (
+                    <g key={d.start.getTime()}>
+                      <rect x={b.x} width={b.w} y={y(d.booked)} height={h - y(d.booked)} fill="var(--booked)" />
+                      <rect x={b.x} width={b.w} y={y(d.booked + cancelHi)} height={Math.max(0, y(d.booked) - y(d.booked + cancelHi))}
+                        fill="url(#demo-cancel-fade)" />
+                    </g>
+                  );
+                })}
+              </g>
             </>
           );
         }}

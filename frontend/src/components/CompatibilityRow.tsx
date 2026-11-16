@@ -4,14 +4,15 @@
  * Layer order is fixed for all charts: most stable type at the bottom, spikiest
  * on top, so spikes only move the top edge [TEAM, 2026-11-12].
  * Identity: colour + direct label at the right end of each layer (V6).
- * Desired stock of the recipient's own type: dashed line (V5). Recorded only.
+ * Desired stock of the recipient's own type: dashed line (V5). Recorded stock as layers;
+ * the demo forecast of the total as a blurred band + line after it (V3, TEAM 2026-11-16).
  */
 import { area, line, max, scaleLinear, type ScaleTime } from "d3";
 import { inRange, periodEnd } from "../data";
-import { btColor, donorsFor, TEXTURED, type AllocatedPeriod, type CompatMode } from "../compatibility";
+import { btColor, donorsFor, TEXTURED, type AllocatedPeriod, type CompatForecast, type CompatMode } from "../compatibility";
 import type { BloodType, Granularity, TimeRange } from "../types";
 import { TimePanel } from "./TimePanel";
-import { Swatch } from "./TypeRow";
+import { refLabelY, Swatch } from "./TypeRow";
 import { YAxis } from "./YAxis";
 import { ZoomBar, type ZoomProps } from "./ZoomBar";
 
@@ -24,6 +25,8 @@ interface Props extends ZoomProps {
   /** blood types switched on in the menu; the others are not drawn as layers (TEAM, 2026-11-13) */
   included: ReadonlySet<BloodType>;
   periods: readonly AllocatedPeriod[];
+  /** demo forecast of this group's total (same split rule) */
+  forecast: readonly CompatForecast[];
   mode: CompatMode;
   desired: number;
   width: number;
@@ -58,7 +61,8 @@ export function CompatibilityRow(p: Props) {
   /** average of the total over the shown periods (4.6.22, like the average line per blood type) */
   const withData = rows.filter((r) => r.cum.length > 0);
   const average = withData.length ? withData.reduce((s, r) => s + total(r), 0) / withData.length : null;
-  const yMax = max([p.desired, ...rows.map(total)]) ?? 1;
+  const fc = p.forecast.filter((f) => inRange(f.start, p.window) && (!rows.length || f.start > rows.at(-1)!.start));
+  const yMax = max([p.desired, ...rows.map(total), ...fc.map((f) => f.hi)]) ?? 1;
   const hov = p.hovered ? rows.find((r) => r.start.getTime() === p.hovered!.getTime()) : undefined;
   const lastRow = rows.at(-1);
   const shown = hov ?? lastRow;
@@ -67,10 +71,17 @@ export function CompatibilityRow(p: Props) {
   /** each layer (top → bottom, like the stack) and the total, at the pointer (4.6.6) */
   const tooltip = (d: Date) => {
     const r = rows.find((x) => x.start.getTime() === d.getTime());
+    const f = fc.find((x) => x.start.getTime() === d.getTime());
+    if (!r && f) return (
+      <dl>
+        <dt><i>Forecast</i></dt><dd><i>{Math.round(f.lo)}–{Math.round(f.hi)}</i></dd>
+        <dt>Desired {p.recipient}</dt><dd>{p.desired}</dd>
+      </dl>
+    );
     if (!r) return null;
     return (
       <dl>
-        {layers.map((bt, i) => ({ bt, v: r.v[i] ?? 0 })).reverse().filter((l) => l.v >= 0.5).map((l) => (
+        {layers.map((bt, i) => ({ bt, v: r.v[i] ?? 0 })).filter((l) => l.v >= 0.5).map((l) => (
           <span key={l.bt} style={{ display: "contents" }}>
             <dt><Swatch c={btColor(l.bt)} hatch={TEXTURED.has(l.bt) ? "texture" : undefined} />{l.bt}</dt><dd>{Math.round(l.v)}</dd>
           </span>
@@ -106,6 +117,7 @@ export function CompatibilityRow(p: Props) {
           const y = scaleLinear().domain([0, yMax * 1.08]).range([h, 0]).nice();
           const px = (r: Row) => mid(x, r.start, p.granularity);
           const yDes = y(p.desired);
+          const ly = refLabelY(yDes, average === null ? null : y(average));
 
           // direct labels at the last period: centre of each layer, pushed apart
           const labels = lastRow
@@ -144,16 +156,28 @@ export function CompatibilityRow(p: Props) {
               {/* desired stock of the recipient's own type: dashed, only use of dashes (V5) */}
               <line x1={0} x2={x1} y1={yDes} y2={yDes} stroke="var(--surface)" strokeWidth={4} />
               <line x1={0} x2={x1} y1={yDes} y2={yDes} stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth={1.4} />
-              <text x={4} y={yDes - 5} style={{ fill: "var(--ink-2)" }}>desired {p.recipient} {p.desired}</text>
               {/* average of the total (4.6.22): thin solid muted line, like the per-type charts (V5) */}
               {average !== null && (
                 <>
                   <line x1={0} x2={x1} y1={y(average)} y2={y(average)} stroke="var(--surface)" strokeWidth={3} />
                   <line x1={0} x2={x1} y1={y(average)} y2={y(average)} stroke="var(--avg)" strokeWidth={1} />
-                  <text x={x1 - 4} y={y(average) - 4} textAnchor="end" stroke="var(--surface)" strokeWidth={3}
-                    paintOrder="stroke" strokeLinejoin="round">average {Math.round(average)}</text>
+                  <text x={4} y={ly.avg} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round">average {Math.round(average)}</text>
                 </>
               )}
+              <text x={4} y={ly.des} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round" style={{ fill: "var(--ink-2)" }}>desired {p.recipient} {p.desired}</text>
+              {/* forecast of the total: blurred band + blurred line from the last recorded total, never solid (V3) */}
+              {fc.length > 0 && (() => {
+                const pts = lastRow ? [{ start: lastRow.start, mid: total(lastRow), lo: total(lastRow), hi: total(lastRow) }, ...fc] : [...fc];
+                const fx = (d: { start: Date }) => mid(x, d.start, p.granularity);
+                return (
+                  <>
+                    <path d={area<(typeof pts)[number]>().x(fx).y0((d) => y(d.lo)).y1((d) => y(d.hi))(pts) ?? ""}
+                      fill="var(--stock)" opacity={0.18} filter="url(#blur-soft)" />
+                    <path d={line<(typeof pts)[number]>().x(fx).y((d) => y(d.mid))(pts) ?? ""}
+                      fill="none" stroke="var(--stock)" strokeWidth={2} opacity={0.75} filter="url(#blur-line)" />
+                  </>
+                );
+              })()}
               {hov && (
                 <line x1={px(hov)} x2={px(hov)} y1={0} y2={h} stroke="var(--ink-2)" strokeWidth={1} />
               )}

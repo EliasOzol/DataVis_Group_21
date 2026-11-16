@@ -11,8 +11,10 @@ import type {
   Granularity,
   TimeRange,
   TypeData,
+  ShownStatus,
   TypePeriod,
 } from "./types";
+import { SHOWN_STATUSES } from "./types";
 import { BLOOD_TYPES } from "./types";
 
 const parse = utcParse("%Y-%m-%d");
@@ -131,7 +133,10 @@ export function aggregateBookingHistory(list: readonly BookingHistoryDay[], g: G
       start: new Date(t),
       booked: days.reduce((s, d) => s + d.booked, 0),
       cancelled: days.reduce((s, d) => s + d.cancelled, 0),
-      estimated: days.some((d) => d.bookedEst || d.cancelledEst),
+      byStatus: Object.fromEntries(SHOWN_STATUSES.map((st) =>
+        [st, days.reduce((s, d) => s + (d.byStatus[st] ?? 0), 0)])) as Record<ShownStatus, number>,
+      estimated: days.some((d) => d.bookedEst || d.cancelledEst
+        || SHOWN_STATUSES.some((st) => d.byStatusEst?.[st])),
     }));
 }
 

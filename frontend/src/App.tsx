@@ -15,8 +15,8 @@ import { ExploreView } from "./components/ExploreView";
 import { ExploreNumbers } from "./components/ExploreNumbers";
 import type { FocusInfo } from "./components/CycleChart";
 import type { Cycle } from "./cycles";
-import { allocatePeriods, btColor, compatRadarValues, stabilityOrder, TEXTURED, type CompatMode } from "./compatibility";
-import type { BloodType, DemoData, Granularity, RecordedDay, TimeRange, TypePeriod } from "./types";
+import { allocatePeriods, btColor, compatRadarValues, forecastPeriods, TEXTURED, type CompatMode } from "./compatibility";
+import type { BloodType, DemoData, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
@@ -31,9 +31,8 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
   return [ref, w];
 }
 
-/** order of the charts, the Numbers table and the menus [TEAM, 2026-11-13]: by group O, A, B, AB,
- *  and Rh− before Rh+ inside each group. The radar keeps its fixed axis order (9.6). */
-const MENU_ORDER: BloodType[] = ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"];
+/** order everywhere, incl. the radar and the compatibility layers [TEAM, 2026-11-16] */
+const MENU_ORDER: readonly BloodType[] = BLOOD_TYPES;
 
 const GRAN_RANK: Record<Granularity, number> = { day: 0, week: 1, month: 2 };
 const PERIOD_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
@@ -104,10 +103,9 @@ export function App({ data }: { data: DemoData }) {
     for (const d of dailyStock[bt]) if (d.t >= a && d.t < b) { sum += d.v; n += 1; }
     return n ? sum / n : null;
   };
-  // Layer order, fixed: computed once over all recorded daily free stock (SPEC 4.5).
-  const order = useMemo(() => stabilityOrder(
-    Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, data.types[bt].recorded])) as Record<BloodType, RecordedDay[]>,
-  ), [data]);
+  // Layer order bottom → top = the one blood-type order O-, O+, A-, A+, B-, B+, AB-, AB+
+  // [TEAM, 2026-11-16; replaces the stability order of SPEC 4.5]. Colour check passes for it (5.1).
+  const order = BLOOD_TYPES;
   const desiredMap = useMemo(
     () => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, data.types[bt].desired])) as Record<BloodType, number>, [data]);
   const bookings = useMemo(() => aggregateBookings(data.bookingsDemo, granularity), [data, granularity]);
@@ -144,6 +142,16 @@ export function App({ data }: { data: DemoData }) {
   const compatPeriods = useMemo(() => view !== "compat" ? [] : allocatePeriods(recordedMap, desiredMap, compatMode, range, selected),
     [view, recordedMap, desiredMap, compatMode, range, selected]);
   /** compatibility periods for a chart zoomed in at day level while the page shows weeks / months */
+  /** demo forecast per recipient group (same split rule), page level and drilled to days */
+  const compatForecast = useMemo(() => view !== "compat" ? null : forecastPeriods(
+    Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, agg[bt].forecast])) as Record<BloodType, ForecastPeriod[]>,
+    desiredMap, compatMode, range, selected), [view, agg, desiredMap, compatMode, range, selected]);
+  const compatForecastZoom = useMemo(() => {
+    if (view !== "compat" || !selection || selection.granularity === granularity) return null;
+    return forecastPeriods(
+      Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, aggDay[bt].forecast])) as Record<BloodType, ForecastPeriod[]>,
+      desiredMap, compatMode, selection.range, selected);
+  }, [view, selection, granularity, aggDay, desiredMap, compatMode, selected]);
   const compatZoom = useMemo(() => {
     // linked zoom: also when the range was selected on the bookings chart
     if (view !== "compat" || !selection || selection.granularity === granularity) return null;
@@ -273,7 +281,8 @@ export function App({ data }: { data: DemoData }) {
 
       <header className="bar" ref={headerRef}>
         {/* Three columns, the same on every page so nothing jumps when switching [TEAM, 2026-11-13]:
-            left = title over the blood types and buttons; centre = View over Period; right = data date. The centre column stays in the middle of the page. */}
+            left = title over the blood types (one line); centre = Reset view and the page's own buttons;
+            right = data date over View over Period [TEAM, 2026-11-16]. */}
         <div className="hcol hleft">
           <h1>Blood stock report</h1>
           {/* Blood types as a button row on the left, under the title, instead of a dropdown;
@@ -298,6 +307,9 @@ export function App({ data }: { data: DemoData }) {
               Quarantine
             </label>
           </div>
+        </div>
+        {/* centre: Reset view (+ page buttons: Show typical / Compatible stock) [TEAM, 2026-11-16] */}
+        <div className="hcol hcenter">
           <div className="hrow">
             {/* Explore only: own toggles beside the menu (TEAM, 2026-11-13) */}
             {view === "explore" && (
@@ -328,7 +340,11 @@ export function App({ data }: { data: DemoData }) {
             )}
           </div>
         </div>
-        <div className="hcol hcenter">
+        <div className="hcol hright">
+          <div className="hrow">
+            <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
+          </div>
+          {/* View over Period on the right, on every page [TEAM, 2026-11-16] */}
           <div className="group">
             <span className="label">View</span>
             <div className="seg">
@@ -353,12 +369,6 @@ export function App({ data }: { data: DemoData }) {
                   title="Circle = the four seasons (Winter, Spring, Summer, Autumn), one line per year">Season</button>
               )}
             </div>
-          </div>
-        </div>
-        <div className="hcol hright">
-          <div className="hrow">
-            <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
-            <span className="badge" title={Object.values(data.notes).join("\n")}>AI first view · forecast &amp; future bookings are DEMO</span>
           </div>
         </div>
       </header>
@@ -411,7 +421,7 @@ export function App({ data }: { data: DemoData }) {
           ) : (
           <div className="legend card" style={{ padding: "8px 12px" }}>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock{inclQuarantine ? " + quarantine" : ""}</span>
-            <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast (demo)</span>
+            <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used</span>
@@ -436,19 +446,13 @@ export function App({ data }: { data: DemoData }) {
           )}
 
           {shownTypes.length === 0 && <div className="card">No blood types selected.</div>}
-          {view === "compat" && (
-            <div className="card">
-              {/* excess text removed (4.6.18); the view still says it is not clinical advice (4.5) */}
-              <h2>Compatible stock per recipient group · {compatMode === "split" ? "spread evenly" : "all compatible added"}</h2>
-              <p className="sub" style={{ margin: "4px 0 0" }}>
-                {compatMode === "split" ? "Each unit counted once." : "Same units under several groups."} Exploration only, not clinical advice.
-              </p>
-            </div>
-          )}
+          {/* no explanation card in Compatibility [TEAM, 2026-11-16] */}
           {view === "compat"
             ? shownTypes.map((bt) => (
                 <CompatibilityRow key={bt} id={`report-${bt}`} flash={flash === bt} recipient={bt} order={order} included={selected}
-                  periods={drilled({ chart: "compat", bt }) ? (compatZoom ?? []) : compatPeriods} mode={compatMode} desired={agg[bt].desired} {...panel({ chart: "compat", bt })} />
+                  periods={drilled({ chart: "compat", bt }) ? (compatZoom ?? []) : compatPeriods} mode={compatMode} desired={agg[bt].desired}
+                  forecast={(drilled({ chart: "compat", bt }) ? compatForecastZoom : compatForecast)?.[bt] ?? []}
+                  {...panel({ chart: "compat", bt })} />
               ))
             : shownTypes.map((bt) => (
                 <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired}

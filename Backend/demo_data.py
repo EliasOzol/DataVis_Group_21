@@ -31,6 +31,9 @@ BAND_Z = 1.28  # ~80 % band under a normal assumption
 
 # Statuses treated as "cancellation-like" for the demo band only (SPEC 3.1: OPEN).
 DEMO_CANCEL_STATUSES = ("Aflyst", "Sent aflyst", "Udeblevet")
+# Statuses shown one by one on top of the booked bar [TEAM, 2026-11-16]:
+# rebooked, cancelled, cancelled late, no-show (not merged into one "cancelled").
+SHOWN_STATUSES = ("Ombooket", "Aflyst", "Sent aflyst", "Udeblevet")
 
 
 def _load_counts(path: Path, date_col: str, type_col: str, value_col: str,
@@ -138,12 +141,14 @@ def bookings_history(as_of: pd.Timestamp, rng: np.random.Generator,
             return by.get(status, (0, False))
         booked, booked_est = get("booket")
         parts = {s: get(s) for s in DEMO_CANCEL_STATUSES}
+        shown = {s: get(s) for s in SHOWN_STATUSES}
         rows.append({
             "date": pd.Timestamp(day).strftime("%Y-%m-%d"),
             "booked": int(booked), "bookedEst": bool(booked_est),
             "cancelled": int(sum(v for v, _ in parts.values())),
             "cancelledEst": any(e for _, e in parts.values()),
-            "byStatus": {s: int(v) for s, (v, _) in parts.items()},
+            "byStatus": {s: int(v) for s, (v, _) in shown.items()},
+            "byStatusEst": {s: bool(e) for s, (_, e) in shown.items()},
         })
     return rows
 

@@ -48,7 +48,7 @@ export function DataTable(p: Props) {
   return (
     <div className="card">
       <h2>Numbers: {p.rangeLabel}</h2>
-      <p className="sub">Drag across a chart or click a period to zoom in on it. Italic = forecast (demo). ~ = includes an estimated "&lt;5" value.</p>
+      <p className="sub">Drag across a chart or click a period to zoom in on it. Italic = forecast. ~ = includes an estimated "&lt;5" value.</p>
       <div className="tablewrap">
         <table className="nums">
           <thead>

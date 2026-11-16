@@ -19,7 +19,8 @@ export function YAxis({ y, ticks = 4, width, side = "left", grid = true, label }
     if (!ref.current) return;
     const ax = side === "left"
       ? axisLeft(y).ticks(ticks).tickSizeOuter(0).tickSizeInner(grid ? -width : 4)
-      : axisRight(y).ticks(ticks).tickSizeOuter(0).tickSizeInner(4);
+      // right axis: no tick marks (they read as minus signs, TEAM 2026-11-16); optional gridlines leftwards
+      : axisRight(y).ticks(ticks).tickSizeOuter(0).tickSizeInner(grid ? -width : 0);
     select(ref.current)
       .call(ax)
       .call((g) => g.select(".domain").remove())
