@@ -30,7 +30,8 @@ Project brief, design notes and AI rulebook
 - **Users** `[TEAM]`: for now the administration and the experienced nurse, roughly. People who phone donors do not need to be nurses; they need to know whether they need to call more or fewer donors.
 - **No speed claims** `[TEAM]`: do not write that the tool is "faster" or "saves time". The professor says such a claim needs data (a technical evaluation) to back it up. We do not have that. (Comment only; the goal is better knowledge, not speed.)
 - **Device:** mostly PC (client meeting).
-- **Colour palette:** the client has no opinion. The team decides. Color blind safe.
+- **Colour palette:** the client has no opinion. The team decides. Color blind safe. Blood-type colours chosen `[TEAM, 2026-11-16]`, see 5.1.
+- **Font** `[TEAM, 2026-11-16]`: Segoe UI on all systems (4.6.25).
 - **Scope:** red blood cells (erythrocytes) from whole blood only. Expiry of individual units is out of scope `[TEAM]`: the data has counts only, no ID per donation.
 - Internal tool for staff, not for individual donors.
 - **Booking data:** delivered `[TEAM]` as `Booking.csv` (see section 3). It has no blood type, so bookings are for all types together. The team is still finding out what the file means exactly `[TEAM]`. Past bookings: the bookings bar chart (all blood types together) shows the real history from `Booking.csv`: how many were booked and how many cancelled on each day `[TEAM, 2026-11-11]`. Future bookings: made up (synthetic) demo numbers, sized from `Booking.csv`, labelled as demo.
@@ -179,7 +180,7 @@ Raw files live in `Backend/Raw data/` and are committed to the team's git reposi
 Added 2026-11-12. Prototype on its own branch `compatibility-stacked-view` (not main) `[TEAM, go-ahead 2026-11-12]`. Header switch "View: Per blood type | Compatibility"; the blood-type selection picks the recipient groups. Code: `frontend/src/compatibility.ts` (rules, stability order, shared split) and `components/CompatibilityRow.tsx`.
 
 - Stability order on the current data (bottom → top): A-, O+, A+, B+, O-, B-, AB+, AB-.
-- One fixed colour per blood type in this view only (placeholder, V7), chosen so touching layers pass the colour-blind check in light and dark mode for this order. If the data changes the order, re-check.
+- One fixed colour per blood type in this view only (placeholder, V7), chosen so touching layers pass the colour-blind check in light and dark mode for this order. If the data changes the order, re-check. To be replaced by the team palette (5.1, 4.6.15).
 - Header switch "Compatible stock: Spread evenly | All compatible added" (only in this view). The radar follows it: % of desired per recipient group under the chosen mode. In "All compatible added" the radar scale stops at 400 % (AB+ can be over 4000 %); labels keep the true value.
 
 **Idea** `[TEAM]`: red blood cells can be given across blood types in a fixed way. O- can give to everyone, O+ to every + type, A- to all the A's and AB's, and so on. Instead of one chart per blood type, show the stock that is *available to* each recipient group, as a stacked line (area) chart.
@@ -293,6 +294,22 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 12. **Cancellations on top of booked, not beside it.** The bookings chart no longer shows booked and cancelled as two bars side by side. Instead there is one bar per period: its full height shows how many were booked, and the cancelled part is marked on top of it as removed (for example a hatched or faded top segment), labelled with both the number and the percentage (for example "−12 (8 %)"). The solid part that remains is what was not cancelled.
    - `[OPEN]` Depends on open question 3: if "booket" already excludes cancellations, the full bar must be booked + cancelled, and the solid part is "booket".
 
+**More changes, 2026-11-16** `[TEAM]` (written down, not built):
+
+13. **All 8 blood-type colours colour-blind safe, everywhere.** Not only the compatibility area chart (4.6.8): the 8 blood-type colours must be colour-blind safe on every page where they appear. The compatibility view matters most, because there the colours touch as stacked layers. Today this is not met: with the 8 placeholder colours the best order still fails one pair for red-green colour blindness (4.6 decisions, O- texture as a workaround).
+14. **Explore: the colours do not add insight.** The year / week colours on the circular charts in Explore look off and do not tell the user anything extra. Mainly because there are few data points (three years, so few lines per circle), but also because of the visualization itself. To rethink how colour is used in Explore (or whether it is needed), not just swap hues. `[OPEN]` what should replace it.
+15. **Team palette for the blood types.** Replace the placeholder colours with the team palette in 5.1, on every page (charts, layers, menus, overview). Each type has a fixed colour; the + and − of a group share a hue, + dark and − light.
+16. **Bookings: the cancelled part sits right on the booked bar.** In the stacked bookings bar (4.6.12) the cancelled segment must be connected to the solid booked part: no gap between them, so it reads as one bar.
+17. **Y axis labelled on the left (Per blood type view).** The left y axis of the stock charts and the blood-type charts gets a label that says what it shows (for example "Stock (units)").
+18. **Remove excess text everywhere.** Only the data should show. Keep labels very simple. (Goes further than 4.6.2 and 4.6.9, which were about the Numbers card only.)
+19. **Blood types menu: blood types only.** The "Stock & blood types" dropdown holds only the blood types. The quarantine checkbox moves out of it and sits beside it as its own control.
+20. **Blood types as a button row, not a dropdown.** The blood types are shown as a row of buttons, like Period (Day / Week / Month / Season), placed under the View / Period bar. (Together with 4.6.19, this replaces the dropdown.)
+21. **Checkbox colours not blue.** The checkboxes should not be blue. `[OPEN]` which colour (TBA by the team).
+22. **Average line in Compatibility.** The compatibility charts also get the average line, like the Per blood type charts (4.6.5).
+23. **Explore: "Show typical" on from the start.** For now, Explore opens with the typical overlay switched on.
+24. **Overview markers: triangles, orange and blue.** In "Overview: stock as % of desired", a value above desired is an upward-pointing triangle instead of a black dot. Below desired is orange and above desired is blue (orange / blue is a colour-blind safe pair; the shape also tells them apart, V6). `[OPEN]` the shape below desired (a downward triangle would match).
+25. **Font: Segoe UI on all systems.** Use Segoe UI everywhere instead of the system font. Note `[ASSUMPTION]`: Segoe UI is installed on Windows only and its licence does not allow bundling it in a website, so on Mac / Linux the browser falls back to the next font in the list. Fine for now, since the users are mostly on PC (section 1).
+
 **Decisions and build, 2026-11-13** `[TEAM]` (branch `spec-4-6-tweaks`, items 4.6.1, 4.6.2/9, 4.6.5–4.6.12; not 4.6.3/4.6.4):
 
 - Average line (4.6.5, open question 14): average over **the recorded days in the shown time window** (the chart's own zoom when zoomed); forecast days are not included. (Changed later on 2026-11-13; it was first "all recorded data, fixed".)
@@ -311,9 +328,23 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 - **V4.** Uncertainty from cancellations is always visible when future bookings are shown. Never show expected bookings as one exact number.
 - **V5.** A dashed line means desired stock. Blur marks uncertainty or forecast. Do not reuse these for other things.
 - **V6.** Never rely on colour alone (add pattern, label or icon). Do not use red vs green as the only distinction.
-- **V7.** Colour palette is chosen by the team. Until then use neutral placeholders kept in one theme file.
+- **V7.** Colour palette is chosen by the team, kept in one theme file. Blood-type colours: see 5.1.
 - **V8.** Do not add visual elements that the tasks in 2.3 do not need.
 - **V9.** UI language is `[OPEN]` (Danish is likely for testing with users).
+
+### 5.1 Blood-type colours `[TEAM, 2026-11-16]`
+
+One hue per ABO group; + is the dark shade, − the light shade.
+
+| Type | Hex | | Type | Hex |
+|---|---|---|---|---|
+| A+ | `#d4a017` (gold) | | A- | `#f5de8a` (light gold) |
+| B+ | `#c2185b` (raspberry) | | B- | `#f48fb1` (pink) |
+| AB+ | `#7d5338` (brown) | | AB- | `#af8c75` (light brown) |
+| O+ | `#1f5fa8` (blue) | | O- | `#9cc3ea` (light blue) |
+
+Colour-blind check `[checked, 2026-11-16]` (simulated deuteranopia, protanopia and tritanopia, CIELAB ΔE): every pair that touches in the compatibility stack order (4.5) stays clearly apart. The closest touching pair is O- / B- under protanopia (ΔE 18), well above the old target of 8, so the O- texture workaround (4.6 decisions) should no longer be needed. The closest pair overall is B+ / AB+ under deuteranopia (ΔE 11): they do not touch in the stack, but they can sit close together in other charts, so keep direct labels there (V6).
+Note `[PROPOSAL]`: the light shades (A-, B-, O-) are too light for white text and for thin lines on a white background; put dark text on them and check the line contrast.
 
 ---
 
@@ -425,7 +456,7 @@ Open http://localhost:5173 in the browser. Stop the server with Ctrl+C in that w
 | Must | Linked highlighting across all views + numbers table | in layout test |
 | Must | Clear "DEMO" labelling of forecast and bookings | in layout test |
 | Must | Team decision: which stock number (free / +reserved), and meaning of day/week/month | `[OPEN]` |
-| Should | Team palette (replace placeholders, colour-blind safe) | placeholder |
+| Should | Team palette (replace placeholders, colour-blind safe), colours in 5.1 (4.6.15) | chosen, not built |
 | Should | UI language decided (Danish or English) | `[OPEN]` |
 | Should | Brushing a range also zooms the time axis (focus + context) | not started |
 | Should | FastAPI backend instead of the static JSON file | not started |
@@ -433,6 +464,17 @@ Open http://localhost:5173 in the browser. Stop the server with Ctrl+C in that w
 | Should | Numbers card for a dragged range: values only, no description text (4.6.2) | not started |
 | Should | Numbers card for a dragged range: remove the summary text, keep only the table (4.6.9) | not started |
 | Should | Colour-blind safe colours in the compatibility area chart (4.6.8) | not started |
+| Should | All 8 blood-type colours colour-blind safe on every page, compatibility first (4.6.13) | not started |
+| Could | Rethink colour in Explore: the year / week colours add no insight (4.6.14) | not started |
+| Should | Cancelled segment connected to the booked bar, no gap (4.6.16) | not started |
+| Should | Y axis label on the left in Per blood type (4.6.17) | not started |
+| Should | Remove excess text everywhere, very simple labels (4.6.18) | not started |
+| Should | Blood types as a button row under View / Period, quarantine as its own control (4.6.19, 4.6.20) | not started |
+| Should | Checkbox colour not blue (4.6.21) | waiting for colour `[OPEN]` |
+| Should | Average line in Compatibility (4.6.22) | not started |
+| Should | Explore opens with "Show typical" on (4.6.23) | not started |
+| Should | Overview markers: triangles, orange below / blue above desired (4.6.24) | not started |
+| Should | Segoe UI as the font (4.6.25) | not started |
 | Should | "Go back" arrow when zoomed; a click on the chart no longer zooms out (4.6.10) | not started |
 | Should | Numbers at the mouse pointer on bookings, usage and stock charts, like DMI (4.6.11) | not started |
 | Should | Cancellations marked on top of the booked bar (number + %), not as a separate bar (4.6.12) | not started |
@@ -555,7 +597,7 @@ RULES
 4. Bookings have no blood type. How do they connect to the per-type views?
 5. Is 0-4 the right range for "<5", or should it be 1-4 (the files also contain explicit 0s)?
 6. How a "warning" is defined, if added.
-7. UI language and palette (team decision).
+7. UI language and palette (team decision). Blood-type palette decided `[TEAM, 2026-11-16]` (5.1); checkbox colour still open (4.6.21).
 8. SABINA QUESTION: is it okay to be only in english or danish necessary?
 9. Is "Explore" (trends, comparing weeks/months/years) in the first version, now that view switching is in the design?
 10. What does "stable stock" mean (for example small day-to-day change, no sudden drops, staying within a range)? And is the sudden-drop highlight about usage or about stock? (4.5 uses a working definition for the layer order.)
