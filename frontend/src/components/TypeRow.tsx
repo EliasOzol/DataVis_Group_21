@@ -145,7 +145,8 @@ export function TypeRow(p: Props) {
             <>
               <YAxis y={y} width={x1} label="Stock" />
               <YAxis y={yBar} width={x1} side="right" ticks={4} grid={false} />
-              <text x={x1 + 6} y={bandTop - 4}>per {unit}</text>
+              {/* raised above the top tick value so it does not cover it (TEAM, 2026-11-16) */}
+              <text x={x1 + 6} y={bandTop - 12}>per {unit}</text>
               {bars}
               {/* desired stock: crisp dashed line, only use of dashes (V5) */}
               <line x1={0} x2={x1} y1={yDes} y2={yDes} stroke="var(--desired)" strokeDasharray="5 4" strokeWidth={1.2} />
