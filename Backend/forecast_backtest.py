@@ -70,6 +70,24 @@ def backtest(stock: pd.Series, blood_type: str, horizon: int = HORIZON_DAYS,
     return rows
 
 
+def accuracy_by_horizon(stock: pd.Series, blood_type: str) -> list[dict[str, float]]:
+    """Measured accuracy per days ahead, for the app (written into demo-data.json).
+
+    mae      typical error in units (mean absolute error)
+    bias     mean (forecast - actual)
+    coverage % of real values that fell inside the lo-hi band
+    skill    1 - MAE / MAE of "stock stays as today"
+    """
+    df = pd.DataFrame([r.__dict__ for r in backtest(stock.dropna().astype(float), blood_type)])
+    out: list[dict[str, float]] = []
+    for h, g in df.groupby("h"):
+        s = summarise(g)
+        out.append({"h": int(h), "mae": round(float(s["MAE"]), 1), "bias": round(float(s["bias"]), 1),
+                    "coverage": round(float(s["coverage %"]), 1), "skill": round(float(s["skill"]), 3),
+                    "n": int(s["n"])})
+    return out
+
+
 def summarise(df: pd.DataFrame, desired: dict[str, int] | None = None) -> pd.DataFrame:
     """Scores per group of rows (one row in = one forecast vs one actual)."""
     err = df["mid"] - df["actual"]

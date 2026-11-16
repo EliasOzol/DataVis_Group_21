@@ -25,6 +25,21 @@ export interface ForecastPoint {
   hi: number;
 }
 
+/** Backtest result for one horizon: how well the forecast did on past data (SPEC 4.6.45). */
+export interface ForecastAccuracy {
+  /** days ahead */
+  h: number;
+  /** typical error in units (mean absolute error) */
+  mae: number;
+  /** mean (forecast - actual) */
+  bias: number;
+  /** % of real values inside the lo-hi band */
+  coverage: number;
+  /** 1 - MAE / MAE of "stock stays as today"; > 0 = better */
+  skill: number;
+  n: number;
+}
+
 export interface TypeData {
   desired: number;
   recorded: RecordedDay[];
@@ -32,6 +47,8 @@ export interface TypeData {
   forecast: ForecastPoint[];
   /** same demo baseline, on free + quarantined stock */
   forecastWithQuarantine: ForecastPoint[];
+  /** measured accuracy of the forecast on past data, per days ahead (Backend/forecast_backtest.py) */
+  forecastAccuracy?: ForecastAccuracy[];
 }
 
 export interface BookingDemo {

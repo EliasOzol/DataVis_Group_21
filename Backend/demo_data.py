@@ -182,6 +182,8 @@ def _none_if_nan(v: object) -> int | None:
 
 
 def build(seed: int = RANDOM_SEED) -> dict[str, object]:
+    from forecast_backtest import accuracy_by_horizon  # here: forecast_backtest imports this module
+
     rec = load_recorded(seed)
     as_of = latest_reported_date(rec.rename(columns={"stock": "free"})[["date", "free"]])
     rec = rec[rec["date"] <= as_of]
@@ -208,12 +210,14 @@ def build(seed: int = RANDOM_SEED) -> dict[str, object]:
             ],
             "forecast": [p.__dict__ for p in stock_baseline(stock_series, as_of)],
             "forecastWithQuarantine": [p.__dict__ for p in stock_baseline(with_q_series, as_of)],
+            # measured accuracy of this forecast on past data, per days ahead (SPEC 4.6.45)
+            "forecastAccuracy": accuracy_by_horizon(stock_series, bt),
         }
     return {
         "asOf": as_of.strftime("%Y-%m-%d"),
         "notes": {
             "recorded": "Raw files. '<5' replaced by seeded random 0-4 and flagged (SPEC 3).",
-            "forecast": "DEMO baseline: last stock + mean weekday change, last 8 weeks. Not validated.",
+            "forecast": "DEMO baseline: last stock + mean weekday change, last 8 weeks. Backtested on past data (forecastAccuracy).",
             "bookings": "Past: real Booking.csv (booket; cancelled = Aflyst + Sent aflyst + Udeblevet, "
                         "unconfirmed). Future: DEMO, synthetic, sized from Booking.csv. All blood types together.",
         },

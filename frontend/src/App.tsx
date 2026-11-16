@@ -277,6 +277,18 @@ export function App({ data }: { data: DemoData }) {
   /** the Numbers card follows a marked range first, else the zoom */
   const numSel = marked ?? selection;
   const numG = numSel?.granularity ?? granularity;
+  /** legend: measured typical error of the forecast, 1 day and the last day ahead, as % of desired,
+   *  averaged over the blood types (backtest, SPEC 4.6.45 / 4.6.48) */
+  const accuracyText = useMemo(() => {
+    const at = (pick: (a: NonNullable<DemoData["types"][BloodType]["forecastAccuracy"]>) => { mae: number; h: number } | undefined) => {
+      const v = BLOOD_TYPES.flatMap((bt) => { const a = data.types[bt].forecastAccuracy; const x = a && pick(a);
+        return x ? [{ p: (100 * x.mae) / data.types[bt].desired, h: x.h }] : []; });
+      return v.length ? { p: v.reduce((s, x) => s + x.p, 0) / v.length, h: v[0]!.h } : null;
+    };
+    const first = at((a) => a[0]);
+    const last = at((a) => a.at(-1));
+    return first && last ? ` · typical error ${Math.round(first.p)} % (${first.h} day) to ${Math.round(last.p)} % (${last.h} days) of desired` : "";
+  }, [data]);
   const zoomToMarked = () => { if (marked) { setSelection(marked); } };
 
   return (
@@ -447,7 +459,7 @@ export function App({ data }: { data: DemoData }) {
           ) : (
           <div className="legend card" style={{ padding: "8px 12px" }}>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock{inclQuarantine ? " + quarantine" : ""}</span>
-            <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast</span>
+            <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast{accuracyText}</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used</span>
@@ -488,6 +500,7 @@ export function App({ data }: { data: DemoData }) {
                   average={averageIn(bt, zoomOf({ chart: "type", bt })?.range ?? range)}
                   recorded={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].recorded}
                   forecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].forecast}
+                  accuracy={data.types[bt].forecastAccuracy}
                   {...panel({ chart: "type", bt })} />
               ))}
           </>)}

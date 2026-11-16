@@ -10,7 +10,7 @@
  */
 import { area, line, max, scaleLinear, type ScaleTime } from "d3";
 import { groupedBars, inRange, periodEnd } from "../data";
-import type { BloodType, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
+import type { BloodType, ForecastAccuracy, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
 import { TimePanel } from "./TimePanel";
 import { YAxis } from "./YAxis";
 import { ZoomBar, type ZoomProps } from "./ZoomBar";
@@ -25,6 +25,8 @@ interface Props extends ZoomProps {
   average: number | null;
   recorded: TypePeriod[];
   forecast: ForecastPeriod[];
+  /** backtest accuracy per days ahead (4.6.48) */
+  accuracy?: ForecastAccuracy[];
   width: number;
   window: TimeRange;
   granularity: Granularity;
@@ -71,6 +73,13 @@ export function TypeRow(p: Props) {
   const pct = (v: number) => `${Math.round((100 * v) / p.desired)} %`;
 
   /** numbers at the pointer (4.6.6 / 4.6.11); forecast only as a range (V4) */
+  /** measured accuracy for a forecast period: by the days between the last recorded day and
+   *  the period's last forecast day (TEAM, 2026-11-16: show how accurate the forecast is) */
+  const accFor = (f: ForecastPeriod): ForecastAccuracy | undefined => {
+    if (!p.accuracy?.length) return undefined;
+    const h = Math.max(1, Math.round((f.through.getTime() - p.asOf.getTime()) / 86_400_000));
+    return p.accuracy.find((a) => a.h === h) ?? p.accuracy.at(-1);
+  };
   const tooltip = (d: Date) => {
     const t = d.getTime();
     const r = rec.find((x) => x.start.getTime() === t);
@@ -82,6 +91,16 @@ export function TypeRow(p: Props) {
         {r && <><dt><Swatch c="var(--usage)" />Used</dt><dd>{r.usage}{r.usageEst ? " ~" : ""}</dd></>}
         {r && <><dt><Swatch c="var(--donations)" />Donated</dt><dd>{r.donations}{r.donationsEst ? " ~" : ""}</dd></>}
         {f && <><dt><i>Forecast</i></dt><dd><i>{Math.round(f.lo)}–{Math.round(f.hi)}</i></dd></>}
+        {f && accFor(f) && (() => {
+          const a = accFor(f)!;
+          return (
+            <>
+              <dt className="muted">Typical error ({a.h} d ahead)</dt><dd className="muted">±{Math.round(a.mae)} · {pct(a.mae)}</dd>
+              <dt className="muted">Real value in range</dt><dd className="muted">{Math.round(a.coverage)} % of past tests</dd>
+              <dt className="muted">vs "no change"</dt><dd className="muted">{a.skill >= 0 ? "better" : "worse"} by {Math.abs(Math.round(a.skill * 100))} %</dd>
+            </>
+          );
+        })()}
         <dt>Desired</dt><dd>{p.desired}</dd>
       </dl>
     );
