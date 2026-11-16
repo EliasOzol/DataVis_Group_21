@@ -424,6 +424,7 @@ export function App({ data }: { data: DemoData }) {
                 {TEXTURED.has(bt) && <rect width="12" height="12" rx="2" fill="url(#texture)" />}</svg>{bt}</span>
             ))}
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth="1.4" /></svg>desired</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
           </div>
           ) : (
           <div className="legend card" style={{ padding: "8px 12px" }}>
