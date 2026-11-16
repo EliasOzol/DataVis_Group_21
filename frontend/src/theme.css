@@ -166,13 +166,14 @@ header.bar .asof { color: var(--ink-2); font-size: 13px; }
   display: flex; flex-direction: column; gap: 16px;
   position: sticky; top: calc(var(--header-h, 88px) + 16px);
   max-height: calc(100vh - var(--header-h, 88px) - 32px);
+  /* the whole column scrolls (overview + numbers together), so an open Numbers box can use the
+     full height; with Numbers closed everything fits and nothing scrolls (TEAM, 2026-11-16) */
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 2px;
 }
 .side > * { flex: none; }
 /* Numbers dropdown (TEAM, 2026-11-16): the overview never scrolls; an open Numbers box takes the
    rest of the column and scrolls on its own */
-/* the details box itself is the scroll container: flex inside <details> does not limit its
-   content in all browsers, so the inner box never scrolled (TEAM, 2026-11-16) */
-.side > .numbers-dd { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0; }
+.side > .numbers-dd { padding: 0; }
 .numbers-dd > summary {
   list-style: none; cursor: pointer; padding: 8px 12px; font-size: 13px; font-weight: 600;
   position: sticky; top: 0; z-index: 2; background: var(--surface); height: 34px;
