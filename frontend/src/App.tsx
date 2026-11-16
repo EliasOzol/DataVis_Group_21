@@ -209,7 +209,7 @@ export function App({ data }: { data: DemoData }) {
   const radarProps = view === "compat"
     ? {
         title: "Overview: stock that could cover each group, % of desired",
-        basis: compatMode === "split" ? "shared split (each unit once)" : "everything compatible (double counted)",
+        basis: compatMode === "split" ? "shared split (each unit once)" : compatMode === "own" ? "own type only" : "everything compatible (double counted)",
         cap: compatMode === "full" ? 400 : undefined,
       }
     : {};
@@ -360,11 +360,12 @@ export function App({ data }: { data: DemoData }) {
             {/* Compatibility only: how shared stock is counted, as a dropdown next to Reset view (TEAM, 2026-11-13) */}
             {view === "compat" && (
               <details className="dropdown">
-                <summary>Compatible stock: {compatMode === "split" ? "Spread evenly" : "All compatible added"}</summary>
+                <summary>Compatible stock: {compatMode === "split" ? "Spread evenly" : compatMode === "own" ? "Own type only" : "All compatible added"}</summary>
                 <div className="menu options">
                   {([
                     ["split", "Spread evenly", "Every unit counted once, spread so the worst-off group is as high as possible"],
                     ["full", "All compatible added", "All stock of every compatible type added up; the same units appear under several groups"],
+                    ["own", "Own type only", "Only the group's own blood type, no compatible types added (test)"],
                   ] as const).map(([m, label, help]) => (
                     <button key={m} className="option" aria-pressed={compatMode === m}
                       onClick={(e) => { setCompatMode(m); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>

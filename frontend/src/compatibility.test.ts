@@ -161,3 +161,12 @@ describe("forecastPeriods (TEAM 2026-11-16: forecast in the compatibility view)"
     }
   });
 });
+
+describe("own type only (test mode, TEAM 2026-11-16)", () => {
+  it("each group gets only its own stock", () => {
+    const per = (bt: BloodType) => ({ start: new Date(0), stock: 10 + BLOOD_TYPES.indexOf(bt), usage: 0, donations: 0, estimated: false, stockEst: false, usageEst: false, donationsEst: false });
+    const rec = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, [per(bt)]])) as unknown as Parameters<typeof allocatePeriods>[0];
+    const [p] = allocatePeriods(rec, all(100), "own", [new Date(-1), new Date(1)]);
+    for (const bt of BLOOD_TYPES) expect(p!.alloc[bt]).toEqual({ [bt]: 10 + BLOOD_TYPES.indexOf(bt) });
+  });
+});

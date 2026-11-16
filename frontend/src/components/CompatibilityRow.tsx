@@ -47,7 +47,8 @@ const LABEL_GAP = 12; // min px between direct labels
 interface Row { start: Date; est: boolean; v: number[]; cum: number[] }
 
 export function CompatibilityRow(p: Props) {
-  const allowed = new Set(donorsFor(p.recipient));
+  // "own type only" (test): just the group's own type as the one layer
+  const allowed = new Set(p.mode === "own" ? [p.recipient] : donorsFor(p.recipient));
   const layers = p.order.filter((bt) => allowed.has(bt) && p.included.has(bt));
   /** compatible donors that are switched off in the menu */
   const leftOut = p.order.filter((bt) => allowed.has(bt) && !p.included.has(bt));

@@ -201,7 +201,14 @@ export function sharedSplit(stock: Record<BloodType, number>, desired: Record<Bl
   return out;
 }
 
-export type CompatMode = "split" | "full";
+/** split = spread evenly · full = all compatible added · own = only the group's own type
+ *  (test, branch compat-own-type, TEAM 2026-11-16) */
+export type CompatMode = "split" | "full" | "own";
+
+/** each group gets only its own type's stock, no compatible donors */
+export function ownOnly(stock: Record<BloodType, number>): Allocation {
+  return Object.fromEntries(BLOOD_TYPES.map((r) => [r, { [r]: stock[r] }])) as Allocation;
+}
 
 export interface AllocatedPeriod {
   start: Date;
@@ -244,7 +251,7 @@ export function allocatePeriods(
     if (!BLOOD_TYPES.every((bt) => stock[bt] !== undefined)) continue;
     // left-out types give no stock
     const s = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, inc(bt) ? stock[bt]! : 0])) as Record<BloodType, number>;
-    const alloc = mode === "split" ? sharedSplit(s, desiredIn) : fullCoverage(s);
+    const alloc = mode === "split" ? sharedSplit(s, desiredIn) : mode === "own" ? ownOnly(s) : fullCoverage(s);
     // and do not appear as layers at all (not even as a zero layer)
     for (const r of BLOOD_TYPES) for (const d of BLOOD_TYPES) if (!inc(d)) delete alloc[r][d];
     out.push({ start: new Date(k), alloc, estimated: est });
@@ -310,7 +317,7 @@ export function compatRadarValues(
   const [per] = allocatePeriods(recorded, desired, mode, [at, new Date(at.getTime() + 1)], included);
   return BLOOD_TYPES.map((bt) => {
     // a left-out group gets no share in "spread evenly": no value rather than a misleading 0 %
-    const value = per && (mode === "full" || included.has(bt))
+    const value = per && (mode !== "split" || included.has(bt))
       ? Object.values(per.alloc[bt]).reduce((s, v) => s + (v ?? 0), 0) : null;
     return {
       bloodType: bt,

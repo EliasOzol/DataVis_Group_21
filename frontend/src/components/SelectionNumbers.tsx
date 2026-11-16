@@ -76,7 +76,7 @@ export function SelectionNumbers(p: Props) {
     title = `${sel.bt} can receive · ${p.rangeLabel}`;
     body = (
       <>
-        <p className="sub">{p.compatMode === "split" ? "Spread evenly (modelled, each unit once)" : "All compatible added (double counted)"}</p>
+        <p className="sub">{p.compatMode === "split" ? "Spread evenly (modelled, each unit once)" : p.compatMode === "own" ? "Own type only" : "All compatible added (double counted)"}</p>
         <div className="tablewrap">
           <table className="nums">
             <thead><tr><th>Period</th><th>Covered</th><th>% desired</th><th>Own type</th><th>From others</th></tr></thead>
