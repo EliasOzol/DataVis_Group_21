@@ -48,6 +48,9 @@ export function App({ data }: { data: DemoData }) {
   /** range dragged on ONE chart: only that chart zooms, the table shows only that type [TEAM, 2026-11-12] */
   const [selection, setSelection] = useState<Selection | null>(null);
   const clearSelection = () => setSelection(null);
+  /** range marked by dragging on any chart: highlighted on all charts with its start and end
+   *  date, NOT zoomed; "Zoom in" zooms to it [TEAM, 2026-11-16: dragging must not zoom by itself] */
+  const [marked, setMarked] = useState<Selection | null>(null);
   /** stock line = free (default) or free + quarantined [TEAM, 2026-11-12] */
   const [inclQuarantine, setInclQuarantine] = useState(false);
   /** per blood type (weather reports) or compatibility (SPEC 4.5, own branch) */
@@ -238,17 +241,19 @@ export function App({ data }: { data: DemoData }) {
    * zooms them all out again (4.6.10).
    */
   type ChartKey = { chart: "type" | "compat"; bt: BloodType } | { chart: "bookings" };
+  // a marked range belongs to the view it was made in
+  useEffect(() => setMarked(null), [range, granularity, view, selection]);
   /** linked zoom: every chart follows the current selection */
   const zoomOf = (_k: ChartKey) => selection;
   const panel = (k: ChartKey) => {
     const zoom = zoomOf(k);
     const g = zoom?.granularity ?? granularity;
     return {
-      width: chartW, asOf, brush: null, granularity: g,
+      width: chartW, asOf, brush: marked?.range ?? null, granularity: g,
       hovered: hoveredFor(g),
       onHover: (d: Date | null) => setHover(d ? { d, g } : null),
       window: zoom?.range ?? window,
-      onBrush: (r: TimeRange | null) => setSelection(r ? { ...k, range: r, granularity: g } : null),
+      onBrush: (r: TimeRange | null) => setMarked(r ? { ...k, range: r, granularity: g } : null),
       onClickPeriod: (d: Date) => setSelection({ ...k, range: [d, periodEnd(d, g)], granularity: "day" }),
       onBack: zoom ? clearSelection : undefined,
       // no Back button per chart: one shared Back under the sticky bar (linked zoom)
@@ -259,6 +264,10 @@ export function App({ data }: { data: DemoData }) {
   /** true when a chart is zoomed in at day level while the page shows weeks / months */
   const drilled = (k: ChartKey) => (zoomOf(k)?.granularity ?? granularity) !== granularity;
   const selG = selection?.granularity ?? granularity;
+  /** the Numbers card follows a marked range first, else the zoom */
+  const numSel = marked ?? selection;
+  const numG = numSel?.granularity ?? granularity;
+  const zoomToMarked = () => { if (marked) { setSelection(marked); } };
 
   return (
     <div className="app">
@@ -388,11 +397,11 @@ export function App({ data }: { data: DemoData }) {
               {view === "explore" ? (
                 // Explore: the Numbers card follows the circles, not the per-day table
                 <ExploreNumbers info={exploreInfo} />
-              ) : selection ? (
-                <SelectionNumbers selection={selection} rangeLabel={rangeText(selection.range, selG)} granularity={selG}
-                  agg={selG === granularity ? agg : aggDay} compatPeriods={compatZoom ?? compatPeriods} compatMode={compatMode} order={order}
-                  history={selG === granularity ? history : historyDay} bookings={selG === granularity ? bookings : bookingsDay}
-                  hovered={hoveredFor(selG)} />
+              ) : numSel ? (
+                <SelectionNumbers selection={numSel} rangeLabel={rangeText(numSel.range, numG)} granularity={numG}
+                  agg={numG === granularity ? agg : aggDay} compatPeriods={numG === granularity ? compatPeriods : (compatZoom ?? compatPeriods)} compatMode={compatMode} order={order}
+                  history={numG === granularity ? history : historyDay} bookings={numG === granularity ? bookings : bookingsDay}
+                  hovered={hoveredFor(numG)} />
               ) : (
                 <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
                   agg={agg} bookings={bookings} history={history} hovered={hovered} />
@@ -436,10 +445,19 @@ export function App({ data }: { data: DemoData }) {
           )}
           {/* linked zoom: ONE way back for all charts, pinned under the sticky bar so it is
               always in reach (TEAM, 2026-11-13: a Back button on every chart looked odd) */}
-          {selection && (
-            <div className="zoombar zoom-global" key={rangeText(selection.range, selG)}>
-              <button className="backbtn" onClick={clearSelection}
-                title={`Zoomed: ${rangeText(selection.range, selG)}. Back to the full time window`}>← Back</button>
+          {(selection || marked) && (
+            <div className="zoombar zoom-global" key={`${selection ? rangeText(selection.range, selG) : ""}|${marked ? rangeText(marked.range, marked.granularity) : ""}`}>
+              {selection && (
+                <button className="backbtn" onClick={clearSelection}
+                  title={`Zoomed: ${rangeText(selection.range, selG)}. Back to the full time window`}>← Back</button>
+              )}
+              {/* marked range: zoom only when asked (TEAM, 2026-11-16) */}
+              {marked && (
+                <>
+                  <button className="backbtn" onClick={zoomToMarked} title={`Zoom in on ${rangeText(marked.range, marked.granularity)}`}>Zoom in</button>
+                  <button className="backbtn" onClick={() => setMarked(null)} title="Clear the marked range" aria-label="Clear the marked range">×</button>
+                </>
+              )}
             </div>
           )}
           </div>

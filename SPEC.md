@@ -329,6 +329,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 40. **Demo text removed** from the header badge and from the forecast (legend, chart, pop-ups). The bookings legend still says "demo" for future bookings.
 41. **One blood-type order everywhere: O-, O+, A-, A+, B-, B+, AB-, AB+.** Charts, menus, tables, the overview radar (O- at the top, clockwise) and the compatibility layers (bottom → top). This replaces the stability order of 4.5 for the layers. Colour check for this order: closest touching pair B+ / AB- (deuteranopia, ΔE 15), above the target 8.
 42. **Numbers box as a dropdown** `[TEAM, 2026-11-16, built]`. The Numbers box in the left column is a dropdown, closed at the start, so the overview does not scroll; when open, the whole left column (overview + numbers) scrolls together, so the numbers can use the full height `[TEAM, 2026-11-16]`.
+43. **Dragging marks a range, it does not zoom** `[TEAM, 2026-11-16, built]`. A drag on any chart marks the range on every chart, with its first and last day written at the two edges, and the Numbers card shows that range. Zooming happens only with the "Zoom in" button (next to "← Back" under the sticky bar); "×" clears the mark. A single click on a period still zooms to it (4.6.7). Changes the linked zoom of 2026-11-13, where a drag zoomed all charts at once.
 
 **Decisions and build, 2026-11-13** `[TEAM]` (branch `spec-4-6-tweaks`, items 4.6.1, 4.6.2/9, 4.6.5–4.6.12; not 4.6.3/4.6.4):
 

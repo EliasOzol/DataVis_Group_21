@@ -2,11 +2,11 @@
  * Shared time-axis panel. Every time chart uses it, so all panels share the same
  * x-scale (SPEC V2) and the same interaction: hover a period -> highlighted in
  * every panel, the radar and the table, and its numbers at the pointer (4.6.11);
- * drag -> select a range in THIS panel (reported on release; the parent zooms the
- * panel and fills the table); click one period -> zoom in on it (4.6.7).
+ * drag -> mark a range (reported on release; shown on every chart with its start and end
+ * date, no zoom until "Zoom in", TEAM 2026-11-16); click one period -> zoom in on it (4.6.7).
  * While zoomed, a "go back" arrow sits on the chart (4.6.10); a click no longer zooms out.
  */
-import { axisBottom, scaleUtc, select, utcFormat, utcMonday, utcMonth, type ScaleTime } from "d3";
+import { axisBottom, scaleUtc, select, utcDay, utcFormat, utcMonday, utcMonth, type ScaleTime } from "d3";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { intervalFor, periodEnd, periodStart } from "../data";
 import type { Granularity, TimeRange } from "../types";
@@ -16,6 +16,7 @@ const MONTH_TICK = utcFormat("%b %Y");
 /** zoomed axis: one label per period, thinned only when they would overlap (4.6.1) */
 const ZOOM_TICK = { day: utcFormat("%a %d %b"), week: utcFormat("wk %d %b"), month: utcFormat("%b %Y") };
 const ZOOM_LABEL_W = { day: 76, week: 64, month: 60 };
+const EDGE_FMT = utcFormat("%d %b %Y");
 const TIP_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
 
 export const MARGIN ={ top: 8, right: 64, bottom: 20, left: 44 };
@@ -107,7 +108,7 @@ export function TimePanel(p: Props) {
         <g transform={`translate(${MARGIN.left},${MARGIN.top})`}>
           {shownBrush && (
             <rect x={x(shownBrush[0])} width={Math.max(0, x(shownBrush[1]) - x(shownBrush[0]))} y={0} height={innerH}
-              fill="var(--brush)" />
+              fill="var(--brush)" stroke="var(--donations)" strokeOpacity={0.5} />
           )}
           {hx0 !== null && hx1 !== null && (
             <rect x={hx0} width={Math.max(1, hx1 - hx0)} y={0} height={innerH} fill="var(--hover)" />
@@ -116,6 +117,25 @@ export function TimePanel(p: Props) {
           {nowX >= 0 && nowX <= innerW && <line x1={nowX} x2={nowX} y1={0} y2={innerH} stroke="var(--axis)" />}
           {p.children(x, innerH)}
           {p.showAxis !== false && <g ref={axisRef} transform={`translate(0,${innerH})`} />}
+          {/* marked range: its first and last day at the two edges (TEAM, 2026-11-16) */}
+          {shownBrush && (() => {
+            const bx0 = Math.max(0, x(shownBrush[0]));
+            const bx1 = Math.min(innerW, x(shownBrush[1]));
+            const first = EDGE_FMT(shownBrush[0]);
+            const last = EDGE_FMT(utcDay.offset(shownBrush[1], -1));
+            const halo = { stroke: "var(--surface)", strokeWidth: 3, paintOrder: "stroke" as const, strokeLinejoin: "round" as const };
+            const st = { fill: "var(--ink)", fontWeight: 600 };
+            return bx1 - bx0 < 150 ? (
+              <text x={(bx0 + bx1) / 2} y={11} textAnchor="middle" style={st} {...halo} pointerEvents="none">
+                {first === last ? first : `${first} – ${last}`}
+              </text>
+            ) : (
+              <g pointerEvents="none">
+                <text x={bx0 + 4} y={11} textAnchor="start" style={st} {...halo}>{first}</text>
+                <text x={bx1 - 4} y={11} textAnchor="end" style={st} {...halo}>{last}</text>
+              </g>
+            );
+          })()}
           <rect
             x={0} y={0} width={innerW} height={innerH} fill="transparent" style={{ cursor: "crosshair" }}
             onPointerMove={(e) => {
