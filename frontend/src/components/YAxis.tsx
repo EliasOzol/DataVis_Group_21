@@ -8,10 +8,12 @@ interface Props {
   width: number;
   side?: "left" | "right";
   grid?: boolean;
+  /** axis title, written vertically beside the axis (4.6.17) */
+  label?: string;
 }
 
 /** Count axis; counts start at 0 (SPEC V1). Gridlines kept recessive. */
-export function YAxis({ y, ticks = 4, width, side = "left", grid = true }: Props) {
+export function YAxis({ y, ticks = 4, width, side = "left", grid = true, label }: Props) {
   const ref = useRef<SVGGElement>(null);
   useEffect(() => {
     if (!ref.current) return;
@@ -23,5 +25,14 @@ export function YAxis({ y, ticks = 4, width, side = "left", grid = true }: Props
       .call((g) => g.select(".domain").remove())
       .call((g) => g.selectAll("text").attr("x", side === "left" ? -6 : 6));
   });
-  return <g ref={ref} transform={side === "right" ? `translate(${width},0)` : undefined} />;
+  const [y0, y1] = y.range() as [number, number];
+  return (
+    <>
+      <g ref={ref} transform={side === "right" ? `translate(${width},0)` : undefined} />
+      {label && side === "left" && (
+        <text transform={`translate(-34,${(y0 + y1) / 2}) rotate(-90)`} textAnchor="middle"
+          style={{ fill: "var(--ink-2)" }}>{label}</text>
+      )}
+    </>
+  );
 }

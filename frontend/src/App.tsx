@@ -58,7 +58,8 @@ export function App({ data }: { data: DemoData }) {
    *  Week = 52 weeks, Month = 12 months); the Season button switches to the four seasons [TEAM, 2026-11-13] */
   const [exploreSeason, setExploreSeason] = useState(false);
   const cycle: Cycle = exploreSeason ? "season" : ({ day: "week", week: "weeks", month: "year" } as const)[granularity];
-  const [showTypical, setShowTypical] = useState(false);
+  /** Explore opens with the typical overlay on, for now [TEAM, 2026-11-16, 4.6.23] */
+  const [showTypical, setShowTypical] = useState(true);
   /** Explore: values of the hovered / clicked circle position, shown in the Numbers card */
   const [exploreInfo, setExploreInfo] = useState<FocusInfo | null>(null);
   /** Explore radar click: show only that type; clicking the only shown type again shows all types */
@@ -177,8 +178,6 @@ export function App({ data }: { data: DemoData }) {
     return () => ro.disconnect();
   }, []);
   const chartW = Math.max(320, mainW - 26);
-  // Stock & blood types dropdown: closes on a click outside it or Escape.
-  const menuRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     // every header dropdown (blood types, compatible stock) closes on a click outside it or Escape
     const close = (e: Event) => {
@@ -280,33 +279,6 @@ export function App({ data }: { data: DemoData }) {
         <div className="hcol hleft">
           <h1>Blood stock report</h1>
           <div className="hrow">
-            <details className="dropdown" ref={menuRef}>
-              <summary>Stock &amp; blood types · {selected.size}/{BLOOD_TYPES.length}{inclQuarantine ? " · incl. quarantine" : ""}</summary>
-              <div className="menu">
-                <div>
-                  <span className="label">Stock</span>
-                  <label className="chk" title="Stock line, radar and table count free + quarantined units">
-                    <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
-                    Include quarantine
-                  </label>
-                </div>
-                <div>
-                  <span className="label">Blood types</span>
-                  <div className="types">
-                    {MENU_ORDER.map((bt) => (
-                      <label key={bt} className="chk">
-                        <input type="checkbox" checked={selected.has(bt)} onChange={() => toggle(bt)} />{bt}
-                      </label>
-                    ))}
-                  </div>
-                  <div className="quick">
-                    <button className="linkbtn" onClick={() => setRh("-")}>Rh−</button>
-                    <button className="linkbtn" onClick={() => setRh("+")}>Rh+</button>
-                    <button className="linkbtn" onClick={() => setRh("all")}>All</button>
-                  </div>
-                </div>
-              </div>
-            </details>
             {/* Explore only: own toggles beside the menu (TEAM, 2026-11-13) */}
             {view === "explore" && (
               <button className="togglebtn" aria-pressed={showTypical} onClick={() => setShowTypical((v) => !v)}
@@ -344,6 +316,28 @@ export function App({ data }: { data: DemoData }) {
               <button aria-pressed={view === "compat"} onClick={() => { setView("compat"); setSelection(null); }}>Compatibility</button>
               <button aria-pressed={view === "explore"} onClick={() => { setView("explore"); setSelection(null); }}>Explore</button>
             </div>
+          </div>
+          {/* Blood types as a button row under View / Period, like Period, instead of a dropdown;
+              quarantine is its own control beside it [TEAM, 2026-11-16, 4.6.19 / 4.6.20] */}
+          <div className="group">
+            <span className="label">Types</span>
+            <div className="seg types-seg">
+              {MENU_ORDER.map((bt) => (
+                <button key={bt} aria-pressed={selected.has(bt)} onClick={() => toggle(bt)}
+                  title={`${selected.has(bt) ? "Hide" : "Show"} ${bt}`}>
+                  <svg width="9" height="9" aria-hidden="true"><rect width="9" height="9" rx="2" fill={btColor(bt)} /></svg>{bt}
+                </button>
+              ))}
+            </div>
+            <div className="seg">
+              <button onClick={() => setRh("-")}>Rh−</button>
+              <button onClick={() => setRh("+")}>Rh+</button>
+              <button onClick={() => setRh("all")}>All</button>
+            </div>
+            <label className="chk" title="Count free + quarantined units">
+              <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
+              Quarantine
+            </label>
           </div>
           {/* Explore: Day = weekday circle, Week = 52 weeks, Month = 12 months, Season = 4 seasons
               (Season only on Explore; the other pages have no season period) */}
@@ -386,8 +380,7 @@ export function App({ data }: { data: DemoData }) {
           {view === "explore" ? (
             // Explore: the charts add up the selected types. Click = only that type (again = all types),
             // double-click = add / remove, like the other pages.
-            <RadarOverview values={radar} periodLabel={fmt(radarAt)} selected={selected} onOpen={pickExplore} onToggle={toggle}
-              hint="click a type to show only that type in the charts (again for all) · double-click to add / remove it" />
+            <RadarOverview values={radar} periodLabel={fmt(radarAt)} selected={selected} onOpen={pickExplore} onToggle={toggle} />
           ) : (
             <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
           )}
@@ -421,22 +414,20 @@ export function App({ data }: { data: DemoData }) {
             onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
           {view === "compat" ? (
           <div className="legend card" style={{ padding: "8px 12px" }}>
-            <span className="key" style={{ color: "var(--ink-2)" }}>layers, bottom → top (most stable first):</span>
             {order.map((bt) => (
               <span key={bt} className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={btColor(bt)} />
                 {TEXTURED.has(bt) && <rect width="12" height="12" rx="2" fill="url(#texture)" />}</svg>{bt}</span>
             ))}
-            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth="1.4" /></svg>desired stock of the group's own type</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth="1.4" /></svg>desired</span>
           </div>
           ) : (
           <div className="legend card" style={{ padding: "8px 12px" }}>
-            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock ({inclQuarantine ? "free + quarantine" : "free"}, recorded)</span>
-            <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast + range (demo baseline)</span>
-            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired stock</span>
-            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average stock value (recorded days in the time window)</span>
-            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used (transfusions), right axis</span>
-            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated, right axis</span>
-            <span className="key">vertical line = last recorded day</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock{inclQuarantine ? " + quarantine" : ""}</span>
+            <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast (demo)</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
+            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used</span>
+            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated</span>
           </div>
           )}
           {/* linked zoom: ONE way back for all charts, pinned under the sticky bar so it is
@@ -456,15 +447,13 @@ export function App({ data }: { data: DemoData }) {
               demo={drilled({ chart: "bookings" }) ? bookingsDay : bookings} {...panel({ chart: "bookings" })} />
           )}
 
-          {shownTypes.length === 0 && <div className="card">No blood types selected. Use the checkboxes or click a type in the overview.</div>}
+          {shownTypes.length === 0 && <div className="card">No blood types selected.</div>}
           {view === "compat" && (
             <div className="card">
-              <h2>Compatibility: stock that could cover each recipient group · {compatMode === "split" ? "spread evenly" : "all compatible added"}</h2>
+              {/* excess text removed (4.6.18); the view still says it is not clinical advice (4.5) */}
+              <h2>Compatible stock per recipient group · {compatMode === "split" ? "spread evenly" : "all compatible added"}</h2>
               <p className="sub" style={{ margin: "4px 0 0" }}>
-                {compatMode === "split"
-                  ? "Modelled split: every unit is counted once, so the groups add up to the real total. Shared stock is spread as evenly as the compatibility rules allow (in % of each group's desired stock): the lowest group is lifted first, then the next, until all stock is used."
-                  : "Shared stock: the same units appear under several groups (O- under all eight). Do not add the charts up."}
-                {" "}For exploration only: it shows possibilities, not instructions, and is not clinical advice. What it shows could still feed into decisions. Recorded stock only (no forecast).
+                {compatMode === "split" ? "Each unit counted once." : "Same units under several groups."} Exploration only, not clinical advice.
               </p>
             </div>
           )}

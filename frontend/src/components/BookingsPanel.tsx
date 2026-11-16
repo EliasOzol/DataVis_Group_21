@@ -27,7 +27,6 @@ interface Props extends ZoomProps {
   onBrush: (r: TimeRange | null) => void;
 }
 
-const GAP = 2; // surface gap between the kept and the cancelled segment
 /** cancelled as % of all bookings made (booked + cancelled): never over 100 % */
 const pctText = (c: number, b: number) => {
   const s = cancelShare(c, b);
@@ -42,13 +41,13 @@ export function BookingsPanel(p: Props) {
   const hh = hk === undefined ? undefined : hist.find((b) => b.start.getTime() === hk);
   const hd = hk === undefined ? undefined : demo.find((b) => b.start.getTime() === hk);
 
-  let readout = "Hover a period for numbers";
+  let readout = "";
   if (hh) {
-    readout = `Booked ${hh.booked} · cancelled ${hh.cancelled} (${pctText(hh.cancelled, hh.booked)})${hh.estimated ? " · ~ includes est. <5" : ""}`;
+    readout = `Booked ${hh.booked} · cancelled ${hh.cancelled}${hh.estimated ? "~" : ""} (${pctText(hh.cancelled, hh.booked)})`;
   } else if (hd) {
-    readout = `DEMO: booked ${hd.booked} · expected cancelled ${Math.round(hd.booked - hd.hi)}–${Math.round(hd.booked - hd.lo)}`;
+    readout = `Demo: booked ${hd.booked} · cancelled ${Math.round(hd.booked - hd.hi)}–${Math.round(hd.booked - hd.lo)}`;
   } else if (p.hovered && p.hovered <= p.asOf) {
-    readout = "Booked 0 · cancelled 0 (no bookings that day)";
+    readout = "Booked 0 · cancelled 0";
   }
 
   const tooltip = (d: Date) => {
@@ -66,7 +65,7 @@ export function BookingsPanel(p: Props) {
     if (f) return (
       <dl>
         <dt><i>Booked (demo)</i></dt><dd><i>{f.booked}</i></dd>
-        <dt><i>Expected cancelled</i></dt><dd><i>{Math.round(f.booked - f.hi)}–{Math.round(f.booked - f.lo)}</i></dd>
+        <dt><i>Cancelled</i></dt><dd><i>{Math.round(f.booked - f.hi)}–{Math.round(f.booked - f.lo)}</i></dd>
       </dl>
     );
     // no rows that day: in the past that means no bookings (SPEC 3.1, assumption), so show 0s
@@ -75,8 +74,7 @@ export function BookingsPanel(p: Props) {
       <dl>
         <dt><Swatch c="var(--booked)" />Booked</dt><dd>0</dd>
         <dt><Swatch c="var(--surface)" hatch="hatch-cancel" />Cancelled</dt><dd>0</dd>
-        <dt className="muted">no bookings that day</dt><dd></dd>
-      </dl>
+              </dl>
     );
     return <dl><dt><i>No demo bookings</i></dt><dd></dd></dl>;
   };
@@ -84,14 +82,13 @@ export function BookingsPanel(p: Props) {
   return (
     <div className="card">
       <div className="rowhead">
-        <h2>Bookings, all blood types</h2>
+        <h2>Bookings</h2>
         <span className="readout">{readout}</span>
       </div>
       <div className="legend">
-        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--booked)" /></svg>booked, not cancelled</span>
-        <span className="key"><svg width="12" height="12"><rect x="0.5" y="0.5" width="11" height="11" rx="2" fill="url(#hatch-cancel)" stroke="var(--cancelled)" /></svg>cancelled, removed from the top of the bar (Aflyst + Sent aflyst + Udeblevet, unconfirmed)</span>
-        <span className="key">whole bar = booked</span>
-        <span className="key"><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="var(--booked)" opacity="0.4" filter="url(#blur-soft)" /></svg>future: demo data, blurred</span>
+        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--booked)" /></svg>booked</span>
+        <span className="key"><svg width="12" height="12"><rect x="0.5" y="0.5" width="11" height="11" rx="2" fill="url(#hatch-cancel)" stroke="var(--cancelled)" /></svg>cancelled</span>
+        <span className="key"><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="var(--booked)" opacity="0.4" filter="url(#blur-soft)" /></svg>demo</span>
       </div>
       <ZoomBar zoomLabel={p.zoomLabel} onZoomOut={p.onZoomOut} />
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
@@ -106,14 +103,15 @@ export function BookingsPanel(p: Props) {
           const y = scaleLinear().domain([0, yMax * (labels ? 1.2 : 1.08)]).range([h, 0]).nice();
           return (
             <>
-              <YAxis y={y} width={x1} />
+              <YAxis y={y} width={x1} label="Bookings" />
               {hist.map((d) => {
                 const [b] = groupedBars(x(d.start), x(periodEnd(d.start, p.granularity)), 1);
                 if (!b) return null;
                 const c = Math.min(d.cancelled, d.booked);
                 const yKept = y(d.booked - c);
                 const yTop = y(d.booked);
-                const cancelH = Math.max(0, yKept - yTop - GAP);
+                // cancelled part sits right on the kept part, no gap: one bar (4.6.16)
+                const cancelH = Math.max(0, yKept - yTop);
                 const num = `−${d.cancelled}${d.estimated ? "~" : ""}`;
                 const pc = pctText(d.cancelled, d.booked);
                 const cx = b.x + b.w / 2;
@@ -121,8 +119,8 @@ export function BookingsPanel(p: Props) {
                   <g key={d.start.getTime()}>
                     <rect x={b.x} width={b.w} y={yKept} height={h - yKept} fill="var(--booked)" />
                     {cancelH > 0 && (
-                      <rect x={b.x + 0.5} width={Math.max(0, b.w - 1)} y={yTop + 0.5} height={Math.max(0, cancelH - 1)}
-                        fill="url(#hatch-cancel)" stroke="var(--cancelled)" strokeWidth={1} rx={Math.min(2, b.w / 2)} />
+                      <rect x={b.x + 0.5} width={Math.max(0, b.w - 1)} y={yTop + 0.5} height={Math.max(0, cancelH - 0.5)}
+                        fill="url(#hatch-cancel)" stroke="var(--cancelled)" strokeWidth={1} />
                     )}
                     {labels === 1 && <text x={cx} y={yTop - 4} textAnchor="middle" style={{ fill: "var(--ink-2)" }}>{num} ({pc})</text>}
                     {labels === 2 && (

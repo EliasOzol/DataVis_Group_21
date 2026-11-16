@@ -20,13 +20,11 @@ export function btColor(bt: BloodType): string {
 }
 
 /**
- * Types whose layer also gets a diagonal texture (4.6.8). O- touches six other
- * layers across the eight stacks, and with eight colours no assignment keeps every
- * touching pair apart for red-green colour blindness (validator, all 40 320
- * orders: best worst-pair CVD ΔE 6.9 < 8). Every pair below 8 involves O-
- * (A-/O- 7.2, A+/O- 6.9), so texture on O- separates all of them.
+ * Types whose layer also gets a diagonal texture (4.6.8). Was O- with the placeholder
+ * colours (best touching pair CVD ΔE 6.9 < 8). With the team palette (SPEC 5.1) every
+ * touching pair stays apart (closest O- / B-, protanopia, ΔE 18), so none is needed.
  */
-export const TEXTURED: ReadonlySet<BloodType> = new Set<BloodType>(["O-"]);
+export const TEXTURED: ReadonlySet<BloodType> = new Set<BloodType>();
 
 export function canGive(donor: BloodType, recipient: BloodType): boolean {
   const g = antigens(donor);

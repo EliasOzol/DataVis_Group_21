@@ -87,7 +87,7 @@ export function TypeRow(p: Props) {
       <div className="rowhead">
         <span>
           <span className="bt">{p.bloodType}</span>{" "}
-          {below && <span className="below-tag">▼ below desired</span>}
+          {below && <span className="below-tag">▼ below</span>}
         </span>
         <span className="readout">{readout}</span>
       </div>
@@ -134,7 +134,7 @@ export function TypeRow(p: Props) {
 
           return (
             <>
-              <YAxis y={y} width={x1} />
+              <YAxis y={y} width={x1} label="Stock" />
               <YAxis y={yBar} width={x1} side="right" ticks={2} grid={false} />
               <text x={x1 + 6} y={h * (1 - BAR_BAND) - 8}>per {unit}</text>
               {bars}
@@ -152,7 +152,7 @@ export function TypeRow(p: Props) {
                 <>
                   <path d={band(fcPts) ?? ""} fill="var(--stock)" opacity={0.18} filter="url(#blur-soft)" />
                   <path d={fcLine(fcPts) ?? ""} fill="none" stroke="var(--stock)" strokeWidth={2} opacity={0.75} filter="url(#blur-line)" />
-                  {nowX < x1 && <text x={nowX + 4} y={10}>forecast (demo)</text>}
+                  {nowX < x1 && <text x={nowX + 4} y={10}>demo</text>}
                 </>
               )}
               {/* stock line on top, with a surface halo so it stays readable over bars */}
@@ -161,7 +161,7 @@ export function TypeRow(p: Props) {
               {/* average label last, with a surface halo, so the stock line never runs through it */}
               {p.average !== null && (
                 <text x={x1 - 4} y={y(p.average) - 4} textAnchor="end" stroke="var(--surface)" strokeWidth={3}
-                  paintOrder="stroke" strokeLinejoin="round">average stock value {Math.round(p.average)}</text>
+                  paintOrder="stroke" strokeLinejoin="round">average {Math.round(p.average)}</text>
               )}
             </>
           );

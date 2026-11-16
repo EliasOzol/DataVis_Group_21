@@ -55,6 +55,9 @@ export function CompatibilityRow(p: Props) {
     return { start: per.start, est: per.estimated, v, cum };
   });
   const total = (r: Row) => r.cum.at(-1) ?? 0;
+  /** average of the total over the shown periods (4.6.22, like the average line per blood type) */
+  const withData = rows.filter((r) => r.cum.length > 0);
+  const average = withData.length ? withData.reduce((s, r) => s + total(r), 0) / withData.length : null;
   const yMax = max([p.desired, ...rows.map(total)]) ?? 1;
   const hov = p.hovered ? rows.find((r) => r.start.getTime() === p.hovered!.getTime()) : undefined;
   const lastRow = rows.at(-1);
@@ -79,17 +82,16 @@ export function CompatibilityRow(p: Props) {
   };
 
   const readout = shown
-    ? `${hov ? "" : "latest · "}${layers.map((bt, i) => `${bt} ${Math.round(shown.v[i] ?? 0)}`).join(" · ")}` +
-      ` · total ${Math.round(total(shown))}${shown.est ? "~" : ""} (${pct(total(shown))} of desired ${p.desired})`
-    : "no complete stock data in this window";
+    ? `Total ${Math.round(total(shown))}${shown.est ? "~" : ""} · ${pct(total(shown))}`
+    : "no data";
 
   return (
     <div className={`card report${p.flash ? " flash" : ""}`} id={p.id}>
       <div className="rowhead">
         <span>
           <span className="bt">{p.recipient}</span>{" "}
-          <span className="readout">can receive from {layers.length === 8 ? "all 8 types" : layers.join(", ")}
-            {leftOut.length > 0 && ` · not shown (unchecked): ${leftOut.join(", ")}`}</span>
+          <span className="readout">from {layers.length === 8 ? "all" : layers.join(", ")}
+            {leftOut.length > 0 && ` · hidden: ${leftOut.join(", ")}`}</span>
         </span>
         <span className="readout">{readout}</span>
       </div>
@@ -123,7 +125,7 @@ export function CompatibilityRow(p: Props) {
 
           return (
             <>
-              <YAxis y={y} width={x1} />
+              <YAxis y={y} width={x1} label="Stock" />
               {layers.map((bt, i) => {
                 const a = area<Row>().x(px).y0((r) => y((r.cum[i] ?? 0) - (r.v[i] ?? 0))).y1((r) => y(r.cum[i] ?? 0));
                 const d = a(rows) ?? "";
@@ -143,6 +145,15 @@ export function CompatibilityRow(p: Props) {
               <line x1={0} x2={x1} y1={yDes} y2={yDes} stroke="var(--surface)" strokeWidth={4} />
               <line x1={0} x2={x1} y1={yDes} y2={yDes} stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth={1.4} />
               <text x={4} y={yDes - 5} style={{ fill: "var(--ink-2)" }}>desired {p.recipient} {p.desired}</text>
+              {/* average of the total (4.6.22): thin solid muted line, like the per-type charts (V5) */}
+              {average !== null && (
+                <>
+                  <line x1={0} x2={x1} y1={y(average)} y2={y(average)} stroke="var(--surface)" strokeWidth={3} />
+                  <line x1={0} x2={x1} y1={y(average)} y2={y(average)} stroke="var(--avg)" strokeWidth={1} />
+                  <text x={x1 - 4} y={y(average) - 4} textAnchor="end" stroke="var(--surface)" strokeWidth={3}
+                    paintOrder="stroke" strokeLinejoin="round">average {Math.round(average)}</text>
+                </>
+              )}
               {hov && (
                 <line x1={px(hov)} x2={px(hov)} y1={0} y2={h} stroke="var(--ink-2)" strokeWidth={1} />
               )}

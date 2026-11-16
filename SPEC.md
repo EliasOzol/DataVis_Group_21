@@ -294,7 +294,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 12. **Cancellations on top of booked, not beside it.** The bookings chart no longer shows booked and cancelled as two bars side by side. Instead there is one bar per period: its full height shows how many were booked, and the cancelled part is marked on top of it as removed (for example a hatched or faded top segment), labelled with both the number and the percentage (for example "−12 (8 %)"). The solid part that remains is what was not cancelled.
    - `[OPEN]` Depends on open question 3: if "booket" already excludes cancellations, the full bar must be booked + cancelled, and the solid part is "booket".
 
-**More changes, 2026-11-16** `[TEAM]` (written down, not built):
+**More changes, 2026-11-16** `[TEAM]` (4.6.15–4.6.20 and 4.6.22–4.6.25 built on main the same day; 4.6.13, 4.6.14 and 4.6.21 not built):
 
 13. **All 8 blood-type colours colour-blind safe, everywhere.** Not only the compatibility area chart (4.6.8): the 8 blood-type colours must be colour-blind safe on every page where they appear. The compatibility view matters most, because there the colours touch as stacked layers. Today this is not met: with the 8 placeholder colours the best order still fails one pair for red-green colour blindness (4.6 decisions, O- texture as a workaround).
 14. **Explore: the colours do not add insight.** The year / week colours on the circular charts in Explore look off and do not tell the user anything extra. Mainly because there are few data points (three years, so few lines per circle), but also because of the visualization itself. To rethink how colour is used in Explore (or whether it is needed), not just swap hues. `[OPEN]` what should replace it.
@@ -315,7 +315,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 - Average line (4.6.5, open question 14): average over **the recorded days in the shown time window** (the chart's own zoom when zoomed); forecast days are not included. (Changed later on 2026-11-13; it was first "all recorded data, fixed".)
 - Click at day view (4.6.7, open question 15): zooms in to **that one day**. At week / month view a click zooms to that period and shows its days.
 - Zoomed axis (4.6.1, open question 12): one label per period; when they would overlap, only every 2nd, 3rd… is labelled so the axis is not crowded.
-- Colour-blind check (4.6.8): with the 8 placeholder colours no order of colours keeps every touching layer pair apart for red-green colour blindness (best worst pair ΔE 6.9, target 8). All weak pairs involve O- (touches 6 layers), so the O- layer also gets a diagonal texture. To check again when the team palette arrives.
+- Colour-blind check (4.6.8): (superseded 2026-11-16 by the team palette, 5.1: no texture needed any more) with the 8 placeholder colours no order of colours keeps every touching layer pair apart for red-green colour blindness (best worst pair ΔE 6.9, target 8). All weak pairs involve O- (touches 6 layers), so the O- layer also gets a diagonal texture. To check again when the team palette arrives.
 - Bookings (4.6.12): 12 recorded days have more cancelled than booked (supports open question 3); the hatched part is capped at the bar height, the label shows the real number.
 
 ---
@@ -456,7 +456,7 @@ Open http://localhost:5173 in the browser. Stop the server with Ctrl+C in that w
 | Must | Linked highlighting across all views + numbers table | in layout test |
 | Must | Clear "DEMO" labelling of forecast and bookings | in layout test |
 | Must | Team decision: which stock number (free / +reserved), and meaning of day/week/month | `[OPEN]` |
-| Should | Team palette (replace placeholders, colour-blind safe), colours in 5.1 (4.6.15) | chosen, not built |
+| Should | Team palette (replace placeholders, colour-blind safe), colours in 5.1 (4.6.15) | built on main (compatibility layers + blood-type buttons) |
 | Should | UI language decided (Danish or English) | `[OPEN]` |
 | Should | Brushing a range also zooms the time axis (focus + context) | not started |
 | Should | FastAPI backend instead of the static JSON file | not started |
@@ -466,15 +466,15 @@ Open http://localhost:5173 in the browser. Stop the server with Ctrl+C in that w
 | Should | Colour-blind safe colours in the compatibility area chart (4.6.8) | not started |
 | Should | All 8 blood-type colours colour-blind safe on every page, compatibility first (4.6.13) | not started |
 | Could | Rethink colour in Explore: the year / week colours add no insight (4.6.14) | not started |
-| Should | Cancelled segment connected to the booked bar, no gap (4.6.16) | not started |
-| Should | Y axis label on the left in Per blood type (4.6.17) | not started |
-| Should | Remove excess text everywhere, very simple labels (4.6.18) | not started |
-| Should | Blood types as a button row under View / Period, quarantine as its own control (4.6.19, 4.6.20) | not started |
+| Should | Cancelled segment connected to the booked bar, no gap (4.6.16) | built on main, 2026-11-16 |
+| Should | Y axis label on the left in Per blood type (4.6.17) | built on main, 2026-11-16 |
+| Should | Remove excess text everywhere, very simple labels (4.6.18) | built on main, 2026-11-16 |
+| Should | Blood types as a button row under View / Period, quarantine as its own control (4.6.19, 4.6.20) | built on main, 2026-11-16 |
 | Should | Checkbox colour not blue (4.6.21) | waiting for colour `[OPEN]` |
-| Should | Average line in Compatibility (4.6.22) | not started |
-| Should | Explore opens with "Show typical" on (4.6.23) | not started |
-| Should | Overview markers: triangles, orange below / blue above desired (4.6.24) | not started |
-| Should | Segoe UI as the font (4.6.25) | not started |
+| Should | Average line in Compatibility (4.6.22) | built on main, 2026-11-16 |
+| Should | Explore opens with "Show typical" on (4.6.23) | built on main, 2026-11-16 |
+| Should | Overview markers: triangles, orange below / blue above desired (4.6.24) | built on main, 2026-11-16 |
+| Should | Segoe UI as the font (4.6.25) | built on main, 2026-11-16 |
 | Should | "Go back" arrow when zoomed; a click on the chart no longer zooms out (4.6.10) | not started |
 | Should | Numbers at the mouse pointer on bookings, usage and stock charts, like DMI (4.6.11) | not started |
 | Should | Cancellations marked on top of the booked bar (number + %), not as a separate bar (4.6.12) | not started |
