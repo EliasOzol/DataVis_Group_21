@@ -97,7 +97,8 @@ export function TimePanel(p: Props) {
   const hx1 = p.hovered ? x(periodEnd(p.hovered, p.granularity)) : null;
   const nowX = x(periodEnd(periodStart(p.asOf, "day"), "day"));
 
-  const tipBody = pointer && !dragRange && p.tooltip ? p.tooltip(pointer.d) : null;
+  // values at the pointer also while marking a range (TEAM, 2026-11-16)
+  const tipBody = pointer && p.tooltip ? p.tooltip(pointer.d) : null;
   // keep the pop-up inside the chart: flip to the left of the pointer near the right edge
   const tipLeft = pointer ? MARGIN.left + pointer.x : 0;
   const flip = pointer ? tipLeft > p.width - 200 : false;

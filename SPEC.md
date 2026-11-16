@@ -330,6 +330,14 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 41. **One blood-type order everywhere: O-, O+, A-, A+, B-, B+, AB-, AB+.** Charts, menus, tables, the overview radar (O- at the top, clockwise) and the compatibility layers (bottom → top). This replaces the stability order of 4.5 for the layers. Colour check for this order: closest touching pair B+ / AB- (deuteranopia, ΔE 15), above the target 8.
 42. **Numbers box as a dropdown** `[TEAM, 2026-11-16, built]`. The Numbers box in the left column is a dropdown, closed at the start, so the overview does not scroll; when open, the whole left column (overview + numbers) scrolls together, so the numbers can use the full height `[TEAM, 2026-11-16]`.
 43. **Dragging marks a range, it does not zoom** `[TEAM, 2026-11-16, built]`. A drag on any chart marks the range on every chart, with its first and last day written at the two edges, and the Numbers card shows that range. Zooming happens only with the "Zoom in" button (next to "← Back" under the sticky bar); "×" clears the mark. A single click on a period still zooms to it (4.6.7). Changes the linked zoom of 2026-11-13, where a drag zoomed all charts at once.
+44. **Pop-up at the pointer also while dragging** `[TEAM, 2026-11-16, built]`: the values under the mouse stay visible while marking a range.
+45. **Forecast backtest** `[TEAM, 2026-11-16]` (`Backend/forecast_backtest.py`, tests in `Backend/tests/test_forecast_backtest.py`). Known data is cut at 342 past dates (every 3 days, so all weekdays), the forecast is made from the data before the cut only, and its 1–14-day predictions are compared with the recorded stock. Result `[checked, 2026-11-16]`, all types:
+   - Error grows with the horizon: about 4 % of desired stock 1 day ahead, 14 % at 7 days, 22 % at 14 days.
+   - Against "stock stays as today": better for 1–4 days ahead (up to 11 % smaller error), worse from 5 days (up to 15 % larger error at 14 days); overall 6 % worse.
+   - Against "same weekday last week": better overall (6 %), mostly in the first days.
+   - The lo–hi band holds the real value 85 % of the time (meant as about 80 %): a bit wide, but honest.
+   - Slight upward bias (forecast on average 1–2 units too high).
+   - So the baseline is only useful a few days ahead; beyond about 5 days it is no better than assuming no change. `[OPEN]` whether to shorten the horizon or improve the model (SPEC 7).
 
 **Decisions and build, 2026-11-13** `[TEAM]` (branch `spec-4-6-tweaks`, items 4.6.1, 4.6.2/9, 4.6.5–4.6.12; not 4.6.3/4.6.4):
 
