@@ -281,7 +281,7 @@ export function App({ data }: { data: DemoData }) {
 
       <header className="bar" ref={headerRef}>
         {/* Three columns, the same on every page so nothing jumps when switching [TEAM, 2026-11-13]:
-            left = title over the blood types (one line); centre = Reset view and the page's own buttons;
+            left = title, blood types (one line), then Reset view and the page's own buttons;
             right = data date over View over Period [TEAM, 2026-11-16]. */}
         <div className="hcol hleft">
           <h1>Blood stock report</h1>
@@ -307,9 +307,7 @@ export function App({ data }: { data: DemoData }) {
               Quarantine
             </label>
           </div>
-        </div>
-        {/* centre: Reset view (+ page buttons: Show typical / Compatible stock) [TEAM, 2026-11-16] */}
-        <div className="hcol hcenter">
+          {/* Reset view (+ Show typical / Compatible stock) on the left, under the blood types [TEAM, 2026-11-16] */}
           <div className="hrow">
             {/* Explore only: own toggles beside the menu (TEAM, 2026-11-13) */}
             {view === "explore" && (

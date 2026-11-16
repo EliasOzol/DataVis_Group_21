@@ -321,7 +321,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 32. **"Wrong numbers" (50 above the 50 line).** The numbers were right: A- donations in the week of 5 Jan 2026 were 50, drawn on the bar scale (right axis) but read against the stock gridlines (left axis). A split into two separate parts was tried and undone the same day: stock and bars must stay overlaid in one plot `[TEAM, 2026-11-16]`. The gridlines belong to the stock (left) axis; the right (bar) axis has no gridlines. `[OPEN]` how to prevent reading a bar against the stock gridlines.
 33. **Right axis.** No tick marks (they read as minus signs), four values instead of two, with its own gridlines in the bar part.
 34. **Bar colours (Per blood type) not blood-type colours.** Used = purple `#6a3d9a`, donated = teal `#239486` (CVD ΔE ≥ 46).
-35. **Header.** Left: bigger title, blood types + Rh−/Rh+/All + Quarantine on one line. Centre: Reset view (and Show typical / Compatible stock on their pages). Right: data date, View, Period, on every page.
+35. **Header.** Left: bigger title, blood types + Rh−/Rh+/All + Quarantine on one line. Reset view (and Show typical / Compatible stock on their pages) on the left under the blood types (moved from the centre, `[TEAM, 2026-11-16]`). Right: data date, View, Period, on every page.
 36. **No explanation card in Compatibility.** (It also held "Exploration only, not clinical advice", see 4.5.)
 37. **Time window compact.** No title row; the quick buttons are stacked on the right; smaller knobs.
 38. **Overview markers.** Above desired = blue ▲ ("above desired"), below = orange ▼, exactly at desired (rounded 100 %) = black dot. No ▼ in the labels. Side padding so the left / right labels are not cut off.
