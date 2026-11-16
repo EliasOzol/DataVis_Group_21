@@ -299,8 +299,8 @@ export function CycleChart(p: Props) {
         {!p.expanded && p.controls}
       </div>
       <div className="sub">
-        {p.cycle === "week" ? "one line per week, daily values" : `${p.level ? "average level" : "average per day"}, one line per year`} · {p.unit}
-        {d0 > 0 && ` · centre = ${fmt(d0)}, not 0`}
+        {/* simple, no explanation text (TEAM, 2026-11-16); the cut centre stays labelled (V1) */}
+        {p.unit}{d0 > 0 && ` · centre ${fmt(d0)}`}
       </div>
       {p.expanded && p.controls && <div style={{ margin: "4px 0" }}>{p.controls}</div>}
       <div ref={ref} className="cycleplot" onPointerLeave={() => setHover(null)}>
@@ -416,7 +416,6 @@ export function CycleChart(p: Props) {
             {years.map((y) => (
               <span key={y} className="key"><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke={yearColor(y)} strokeWidth="2.5" /></svg>{y}</span>
             ))}
-            <span className="key">· {p.lines.length} weeks, coloured by year</span>
           </>
         ) : p.lines.map((l, i) => (
           <span key={l.id} className="key"><svg width="18" height="8"><line x1="0" x2="18" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg>{l.label}</span>

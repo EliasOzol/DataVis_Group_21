@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { inRange, withQuarantine } from "../data";
 import {
-  allZeroStockDays, cancelSeries, dailySeries, MIN_BOOKING_DAYS, MIN_DAYS, typicalProfile, weekLines, yearProfiles,
+  cancelSeries, dailySeries, MIN_BOOKING_DAYS, MIN_DAYS, typicalProfile, weekLines, yearProfiles,
   type Cycle, type DailyValue,
 } from "../cycles";
 import type { BloodType, DemoData, TimeRange, TypeData } from "../types";
@@ -63,8 +63,6 @@ export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypic
   const flows = useMemo(() => profiles(dailySeries(types, sel, flow), cycle, range), [types, selKey, flow, cycle, range]);
   const cancels = useMemo(() => profiles(cancelSeries(data.bookingsHistory, cancelAs), cycle, range, MIN_BOOKING_DAYS),
     [data, cancelAs, cycle, range]);
-  const zeroDays = useMemo(() => [...allZeroStockDays(types)].filter((d) => inRange(new Date(`${d}T00:00:00Z`), range)).length,
-    [types, range]);
   /** which types the per-type charts add up, for their titles */
   const who = sel.length === BLOOD_TYPES.length ? "all types" : sel.length === 0 ? "no types selected" : sel.join(", ");
 
@@ -80,8 +78,7 @@ export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypic
   });
   const charts: Record<ChartId, React.ReactNode> = {
     stock: (
-      <CycleChart key="stock" title={`Stock${inclQuarantine ? " (free + quarantine)" : " (free)"} · ${who}`} unit="units" level {...common("stock", stock)}
-        note={zeroDays ? `${zeroDays} days where every type reports 0 stock are left out (not a real empty stock).` : undefined} />
+      <CycleChart key="stock" title={`Stock${inclQuarantine ? " (free + quarantine)" : " (free)"} · ${who}`} unit="units" level {...common("stock", stock)} />
     ),
     flow: (
       <CycleChart key="flow" title={`${flow === "usage" ? "Used" : "Donated"} · ${who}`} unit="units per day" {...common("flow", flows)}
@@ -90,8 +87,7 @@ export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypic
     cancel: (
       <CycleChart key="cancel" title="Cancelled bookings · all types" unit={cancelAs === "count" ? "per booking day" : "% of all bookings (booked + cancelled), per booking day"}
         percent={cancelAs === "share"} {...common("cancel", cancels)}
-        controls={<Switch value={cancelAs} onChange={setCancelAs} options={[["count", "Count"], ["share", "% cancelled"]]} />}
-        note="All blood types together, from 2024. Cancelled = Aflyst + Sent aflyst + Udeblevet (meanings not confirmed). Booking days only (mostly Mon–Thu)." />
+        controls={<Switch value={cancelAs} onChange={setCancelAs} options={[["count", "Count"], ["share", "% cancelled"]]} />} />
     ),
   };
 
