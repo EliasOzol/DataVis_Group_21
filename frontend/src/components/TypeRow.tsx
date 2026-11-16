@@ -3,10 +3,10 @@
  * (temperature line + rain bars): stock as a line in the upper part, usage and
  * donations as grouped bars in the lower band, same time axis [TEAM idea].
  *
- * Two y-axes: stock (left) and units per period (right, bars only). Stock sits in the
- * upper part and the bars in their own lower band, separated, each with its own
- * gridlines, so a bar is never read against the stock gridlines [TEAM, 2026-11-16: a
- * donations bar of 50 looked "above the 50 line", which was the stock scale].
+ * Two y-axes: stock (left) and units per period (right, bars only). Stock and bars are
+ * OVERLAID in one plot [TEAM, 2026-11-16: must stay overlaid, a split into two parts was
+ * undone]. The bars use only the lower part of the panel; the gridlines belong to the
+ * stock (left) axis, the right axis has no gridlines.
  */
 import { area, line, max, scaleLinear, type ScaleTime } from "d3";
 import { groupedBars, inRange, periodEnd } from "../data";
@@ -36,7 +36,6 @@ interface Props extends ZoomProps {
 }
 
 const BAR_BAND = 0.38; // bars use the lower 38 % of the panel
-const SEP = 16; // gap between the stock part and the bar band
 
 export const Swatch = ({ c, hatch }: { c: string; hatch?: string }) => (
   <svg width="9" height="9" style={{ marginRight: 4, verticalAlign: "-1px" }} aria-hidden="true">
@@ -109,11 +108,11 @@ export function TypeRow(p: Props) {
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
         onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip}
-        height={270} label={`${p.bloodType}: stock, usage and donations`}>
+        height={230} label={`${p.bloodType}: stock, usage and donations`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;
           const bandTop = h * (1 - BAR_BAND);
-          const y = scaleLinear().domain([0, stockMax * 1.08]).range([bandTop - SEP, 0]).nice();
+          const y = scaleLinear().domain([0, stockMax * 1.08]).range([h, 0]).nice();
           const yBar = scaleLinear().domain([0, flowMax]).range([h, bandTop]).nice();
           const recLine = line<TypePeriod>()
             .defined((d) => d.stock !== null)
@@ -145,8 +144,7 @@ export function TypeRow(p: Props) {
           return (
             <>
               <YAxis y={y} width={x1} label="Stock" />
-              <line x1={0} x2={x1} y1={bandTop - SEP / 2} y2={bandTop - SEP / 2} stroke="var(--axis)" />
-              <YAxis y={yBar} width={x1} side="right" ticks={4} />
+              <YAxis y={yBar} width={x1} side="right" ticks={4} grid={false} />
               <text x={x1 + 6} y={bandTop - 4}>per {unit}</text>
               {bars}
               {/* desired stock: crisp dashed line, only use of dashes (V5) */}
