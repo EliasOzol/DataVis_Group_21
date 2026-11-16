@@ -328,6 +328,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 39. **Desired and average labels on the same side** (left, above their lines; when the lines are close, the lower label goes under its line).
 40. **Demo text removed** from the header badge and from the forecast (legend, chart, pop-ups). The bookings legend still says "demo" for future bookings.
 41. **One blood-type order everywhere: O-, O+, A-, A+, B-, B+, AB-, AB+.** Charts, menus, tables, the overview radar (O- at the top, clockwise) and the compatibility layers (bottom → top). This replaces the stability order of 4.5 for the layers. Colour check for this order: closest touching pair B+ / AB- (deuteranopia, ΔE 15), above the target 8.
+42. **Numbers box as a dropdown** `[TEAM, 2026-11-16, built]`. The Numbers box in the left column is a dropdown, closed at the start, so the overview never scrolls; when open, only the numbers scroll.
 
 **Decisions and build, 2026-11-13** `[TEAM]` (branch `spec-4-6-tweaks`, items 4.6.1, 4.6.2/9, 4.6.5–4.6.12; not 4.6.3/4.6.4):
 

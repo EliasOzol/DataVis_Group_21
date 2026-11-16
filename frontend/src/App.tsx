@@ -382,18 +382,25 @@ export function App({ data }: { data: DemoData }) {
           ) : (
             <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
           )}
-          {view === "explore" ? (
-            // Explore: the Numbers card follows the circles, not the per-day table
-            <ExploreNumbers info={exploreInfo} />
-          ) : selection ? (
-            <SelectionNumbers selection={selection} rangeLabel={rangeText(selection.range, selG)} granularity={selG}
-              agg={selG === granularity ? agg : aggDay} compatPeriods={compatZoom ?? compatPeriods} compatMode={compatMode} order={order}
-              history={selG === granularity ? history : historyDay} bookings={selG === granularity ? bookings : bookingsDay}
-              hovered={hoveredFor(selG)} />
-          ) : (
-            <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
-              agg={agg} bookings={bookings} history={history} hovered={hovered} />
-          )}
+          {/* Numbers as a dropdown, closed at the start, so the left column (overview) does not
+              scroll; when open, only the numbers scroll [TEAM, 2026-11-16] */}
+          <details className="numbers-dd card">
+            <summary>Numbers</summary>
+            <div className="numbers-body">
+              {view === "explore" ? (
+                // Explore: the Numbers card follows the circles, not the per-day table
+                <ExploreNumbers info={exploreInfo} />
+              ) : selection ? (
+                <SelectionNumbers selection={selection} rangeLabel={rangeText(selection.range, selG)} granularity={selG}
+                  agg={selG === granularity ? agg : aggDay} compatPeriods={compatZoom ?? compatPeriods} compatMode={compatMode} order={order}
+                  history={selG === granularity ? history : historyDay} bookings={selG === granularity ? bookings : bookingsDay}
+                  hovered={hoveredFor(selG)} />
+              ) : (
+                <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
+                  agg={agg} bookings={bookings} history={history} hovered={hovered} />
+              )}
+            </div>
+          </details>
         </aside>
 
         <main className="main" ref={mainRef}>
