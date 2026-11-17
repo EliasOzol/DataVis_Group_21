@@ -5,7 +5,8 @@
  * Hidden types get a dashed, lighter label. Markers (4.6.24): below desired = orange ▼,
  * above desired = blue ▲, exactly at desired = black dot (shape + colour + text, V6).
  * "Usually below" (Option B, TEAM 2026-11-17): a type below desired on at least 90 % of the
- * days in the last 12 months gets a hollow ▼ and the text "usually below" when it is below.
+ * days in the last 12 months gets a hollow ▼ when it is below (no extra label text, TEAM 2026-11-17;
+ * the legend explains it).
  */
 import { lineRadial, curveLinearClosed } from "d3";
 import { useEffect, useRef } from "react";
@@ -127,7 +128,7 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
                       fill={usualBelow ? "var(--surface)" : below ? "var(--below)" : "var(--above)"}
                       stroke={usualBelow ? "var(--below)" : "var(--surface)"} strokeWidth={1.5} />
                   )}
-                  <rect x={lx - 38} y={ly - 17} width={76} height={usualBelow ? 42 : 34} rx={6}
+                  <rect x={lx - 38} y={ly - 17} width={76} height={34} rx={6}
                     fill={on ? "var(--hover)" : "transparent"} stroke={on ? "var(--ink-2)" : "var(--grid)"}
                     strokeDasharray={on ? undefined : "2 2"} />
                   <text x={tx} y={ly - 3} textAnchor="middle"
@@ -137,23 +138,26 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
                   <text x={tx} y={ly + 11} textAnchor="middle" style={{ fill: below && !usualBelow ? "var(--below)" : "var(--ink-2)" }}>
                     {v.pct === null ? "no data" : `${Math.round(v.pct)} %${v.estimated ? " ~" : ""}`}
                   </text>
-                  {usualBelow && (
-                    <text x={tx} y={ly + 21} textAnchor="middle" style={{ fill: "var(--muted)", fontSize: 9 }}>usually below</text>
-                  )}
                 </g>
               </g>
             );
           })}
         </g>
       </svg>
-      <div className="legend">
-        <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.3" /></svg>desired (100 %)</span>
-        <span className="key"><svg width="12" height="10"><path d="M0,1 L12,1 L6,10 Z" fill="var(--below)" /></svg>below desired</span>
-        {anyUsual && (
-          <span className="key"><svg width="12" height="10"><path d="M1,1.5 L11,1.5 L6,9 Z" fill="none" stroke="var(--below)" strokeWidth="1.5" /></svg>below, but usually is (≥ 90 % of days, last 12 months)</span>
-        )}
-        <span className="key"><svg width="12" height="10"><path d="M0,9 L12,9 L6,0 Z" fill="var(--above)" /></svg>above desired</span>
-        <span className="key"><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--stock)" /></svg>at desired</span>
+      {/* legend in two aligned columns: 3 left, 2 right; icons in a fixed-width slot (TEAM, 2026-11-17) */}
+      <div className="legend radar-legend">
+        <div>
+          <span className="key"><span className="ico"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.3" /></svg></span>desired (100 %)</span>
+          <span className="key"><span className="ico"><svg width="12" height="10"><path d="M0,1 L12,1 L6,10 Z" fill="var(--below)" /></svg></span>below desired</span>
+          {anyUsual && (
+            <span className="key" title="Below desired now, and below desired on at least 90 % of the days in the last 12 months">
+              <span className="ico"><svg width="12" height="10"><path d="M1,1.5 L11,1.5 L6,9 Z" fill="none" stroke="var(--below)" strokeWidth="1.5" /></svg></span>usually below</span>
+          )}
+        </div>
+        <div>
+          <span className="key"><span className="ico"><svg width="12" height="10"><path d="M0,9 L12,9 L6,0 Z" fill="var(--above)" /></svg></span>above desired</span>
+          <span className="key"><span className="ico"><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--stock)" /></svg></span>at desired</span>
+        </div>
       </div>
     </div>
   );

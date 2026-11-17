@@ -21,6 +21,8 @@ interface Props extends ZoomProps {
   flash?: boolean;
   bloodType: BloodType;
   desired: number;
+  /** below desired on >= 90 % of days in the last 12 months: hollow ▼, as in the overview (Option B) */
+  usuallyBelow?: boolean;
   /** average stock of the recorded days in the shown window (4.6.5; follows the window, TEAM 2026-11-13) */
   average: number | null;
   recorded: TypePeriod[];
@@ -161,7 +163,15 @@ export function TypeRow(p: Props) {
       <div className="rowhead">
         <span>
           <span className="bt">{p.bloodType}</span>{" "}
-          {below && <span className="below-tag">▼ below</span>}
+          {/* same triangle as the overview: filled = below, hollow = below but usually is (TEAM, 2026-11-17) */}
+          {below && (
+            <span className={`below-tag${p.usuallyBelow ? " usual" : ""}`}
+              title={p.usuallyBelow ? "Below desired, as on at least 90 % of the days in the last 12 months" : "Below desired"}>
+              <svg width="11" height="9" aria-hidden="true"><path d={p.usuallyBelow ? "M1,1.2 L10,1.2 L5.5,8 Z" : "M0,0.5 L11,0.5 L5.5,9 Z"}
+                fill={p.usuallyBelow ? "none" : "var(--below)"} stroke="var(--below)" strokeWidth={p.usuallyBelow ? 1.4 : 0} /></svg>
+              below
+            </span>
+          )}
         </span>
         <span className="readout">{readout}</span>
       </div>

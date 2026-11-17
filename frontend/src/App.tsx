@@ -258,6 +258,7 @@ export function App({ data }: { data: DemoData }) {
     onMouseEnter: () => setPreview(s), onMouseLeave: () => setPreview(null),
     onFocus: () => setPreview(s), onBlur: () => setPreview(null),
   });
+  const allOn = selected.size === BLOOD_TYPES.length;
   const setRh = (sign: "+" | "-" | "all") =>
     setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
   /** Reset view: blood types back to all; the time window, period and other settings stay [TEAM, 2026-11-13] */
@@ -374,7 +375,10 @@ export function App({ data }: { data: DemoData }) {
             <div className="seg">
               <button onClick={() => setRh("-")} {...previewOn(rhSet("-"))}>Rh−</button>
               <button onClick={() => setRh("+")} {...previewOn(rhSet("+"))}>Rh+</button>
-              <button onClick={() => setRh("all")} {...previewOn(rhSet("all"))}>All</button>
+              {/* All when all are selected = clear all (toggle, TEAM 2026-11-17) */}
+              <button onClick={() => (allOn ? setSelected(new Set()) : setRh("all"))}
+                {...previewOn(allOn ? new Set<BloodType>() : rhSet("all"))}
+                title={allOn ? "Remove all blood types" : "Show all blood types"}>All</button>
             </div>
             <label className="chk" title="Count free + quarantined units">
               <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
@@ -551,6 +555,7 @@ export function App({ data }: { data: DemoData }) {
               ))
             : shownTypes.map((bt) => (
                 <TypeRow key={bt} id={`report-${bt}`} flash={flash === bt} bloodType={bt} desired={agg[bt].desired}
+                  usuallyBelow={usuallyBelow.has(bt)}
                   average={averageIn(bt, zoomOf({ chart: "type", bt })?.range ?? range)}
                   recorded={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].recorded}
                   forecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].forecast}

@@ -100,3 +100,28 @@ def test_flow_forecast_usage_by_weekday_and_donations_from_bookings() -> None:
     assert out[0]["usage"] == 10.0 and out[2]["usage"] == 4.0  # weekday vs Saturday
     assert out[0]["donations"] == 18.0  # 20 booked x 0.9 donations per booking
     assert out[1]["donations"] == 0.0  # no bookings that day
+
+
+def test_seasonal_forecast_repeats_last_years_changes_on_the_same_weekday() -> None:
+    """Every year the same weekly x yearly pattern: the forecast follows it exactly."""
+    from demo_data import seasonal_forecast
+    idx = pd.date_range("2023-01-02", "2025-06-30", freq="D")
+    # log stock = weekly wave + slow yearly wave (period 364 days so it lines up by weekday)
+    t = np.arange(len(idx))
+    s = pd.Series(np.exp(5 + 0.1 * np.sin(2 * np.pi * t / 7) + 0.3 * np.sin(2 * np.pi * t / 364)), index=idx)
+    origin = pd.Timestamp("2025-03-03")
+    pts = seasonal_forecast(s[s.index <= origin], origin, horizon=10)
+    for p in pts:
+        assert abs(p.mid - s[pd.Timestamp(p.date)]) / s[pd.Timestamp(p.date)] < 0.02
+        assert p.lo <= p.mid <= p.hi
+
+
+def test_seasonal_forecast_has_no_future_leak_and_skips_zero_days() -> None:
+    from demo_data import seasonal_forecast
+    idx = pd.date_range("2024-01-01", "2025-03-01", freq="D")
+    rng = np.random.default_rng(1)
+    s = pd.Series(300 + rng.normal(0, 20, len(idx)), index=idx)
+    s[pd.Timestamp("2024-02-10"):pd.Timestamp("2024-02-20")] = 0.0  # reporting gap
+    origin = pd.Timestamp("2025-02-01")
+    assert seasonal_forecast(s, origin) == seasonal_forecast(s[s.index <= origin], origin)
+    assert all(np.isfinite(p.mid) and p.mid > 0 for p in seasonal_forecast(s, origin))

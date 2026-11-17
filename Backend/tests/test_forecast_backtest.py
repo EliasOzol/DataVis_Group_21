@@ -9,7 +9,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from demo_data import stock_baseline  # noqa: E402
-from forecast_backtest import backtest, summarise  # noqa: E402
+from forecast_backtest import OLD_BASELINE, backtest, summarise  # noqa: E402
 
 
 def weekly_series(days: int = 200, noise: float = 0.0, seed: int = 0) -> pd.Series:
@@ -30,7 +30,7 @@ def test_no_future_leak() -> None:
 
 
 def test_perfect_weekly_pattern_is_predicted_exactly() -> None:
-    rows = backtest(weekly_series(), "O-")
+    rows = backtest(weekly_series(), "O-", model=OLD_BASELINE)
     df = pd.DataFrame([r.__dict__ for r in rows])
     assert len(df) > 0
     assert summarise(df)["MAE"] < 1e-6

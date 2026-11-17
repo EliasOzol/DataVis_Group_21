@@ -1,4 +1,4 @@
-"""Backtest of the stock forecast (demo_data.stock_baseline) against known data.
+"""Backtest of the stock forecast (demo_data.seasonal_forecast; the old stock_baseline for comparison).
 
 For many cut-off dates in the past ("origins"), everything after the cut-off is hidden,
 the forecast is made from the data up to the cut-off only, and its 1..14-day predictions
@@ -23,7 +23,13 @@ import numpy as np
 import pandas as pd
 
 from constants import BLOOD_TYPES
-from demo_data import BASELINE_WEEKS, HORIZON_DAYS, load_recorded, stock_baseline
+from typing import Callable
+
+from demo_data import BASELINE_WEEKS, HORIZON_DAYS, ForecastPoint, load_recorded, seasonal_forecast, stock_baseline
+
+Model = Callable[[pd.Series, pd.Timestamp, int], list[ForecastPoint]]
+SEASONAL: Model = lambda s, o, h: seasonal_forecast(s, o, horizon=h)  # noqa: E731
+OLD_BASELINE: Model = lambda s, o, h: stock_baseline(s, o, horizon=h)  # noqa: E731
 from overview import latest_reported_date, load_desired
 
 ORIGIN_STEP_DAYS = 3  # every 3 days: cut-offs fall on all weekdays (7 days would always hit the same one)
@@ -43,7 +49,7 @@ class Row:
 
 
 def backtest(stock: pd.Series, blood_type: str, horizon: int = HORIZON_DAYS,
-             step_days: int = ORIGIN_STEP_DAYS, weeks: int = BASELINE_WEEKS) -> list[Row]:
+             step_days: int = ORIGIN_STEP_DAYS, weeks: int = BASELINE_WEEKS, model: Model = SEASONAL) -> list[Row]:
     """Rolling-origin backtest for one type. `stock` is daily, indexed by date, no NaN.
 
     The forecast only ever sees `stock` up to the origin (it is cut before the call),
@@ -58,7 +64,7 @@ def backtest(stock: pd.Series, blood_type: str, horizon: int = HORIZON_DAYS,
             continue
         known = stock[stock.index <= origin]  # the cut: future values are hidden
         naive = float(known.iloc[-1])
-        for p in stock_baseline(known, origin, horizon=horizon, weeks=weeks):
+        for p in model(known, origin, horizon):
             day = pd.Timestamp(p.date)
             if day not in stock.index:
                 continue
@@ -78,7 +84,9 @@ def accuracy_by_horizon(stock: pd.Series, blood_type: str) -> list[dict[str, flo
     coverage % of real values that fell inside the lo-hi band
     skill    1 - MAE / MAE of "stock stays as today"
     """
-    df = pd.DataFrame([r.__dict__ for r in backtest(stock.dropna().astype(float), blood_type)])
+    s = stock.dropna().astype(float)
+    # stock 0 = a reporting gap (all types 0), not a real value: not used as input or as truth
+    df = pd.DataFrame([r.__dict__ for r in backtest(s[s > 0], blood_type)])
     out: list[dict[str, float]] = []
     for h, g in df.groupby("h"):
         s = summarise(g)
@@ -113,9 +121,12 @@ def main() -> None:
     rec = rec[rec["date"] <= as_of]
     desired = load_desired()
     rows: list[Row] = []
+    old_rows: list[Row] = []
     for bt in BLOOD_TYPES:
         s = rec[rec["blood_type"] == bt].set_index("date")["stock"].dropna().astype(float)
+        s = s[s > 0]  # reporting gaps are not real stock
         rows += backtest(s, bt)
+        old_rows += backtest(s, bt, model=OLD_BASELINE)
     df = pd.DataFrame([r.__dict__ for r in rows])
     print(f"Backtest: {df['origin'].nunique()} cut-off dates (every {ORIGIN_STEP_DAYS} days), "
           f"horizon 1-{HORIZON_DAYS} days, {len(df)} forecasts vs actuals\n")
@@ -134,6 +145,15 @@ def main() -> None:
     total = summarise(df)
     print(f"Overall: coverage {total['coverage %']:.1f} % (band meant as ~80 %), "
           f"skill vs naive {total['skill']:.3f}, vs same weekday last week {total['weekly skill']:.3f}")
+    old = pd.DataFrame([r.__dict__ for r in old_rows])
+    pct = lambda d: (100 * (d["mid"] - d["actual"]).abs() / d["blood_type"].map(desired))  # noqa: E731
+    cmp = pd.DataFrame({"seasonal (now)": df.assign(e=pct(df)).groupby("h")["e"].mean(),
+                        "old baseline": old.assign(e=pct(old)).groupby("h")["e"].mean(),
+                        "no change": (100 * (df["naive"] - df["actual"]).abs() / df["blood_type"].map(desired)).groupby(df["h"]).mean()})
+    print()
+    print("Compared, MAE % of desired by days ahead (same cut-off dates):")
+    print(cmp.round(1).T.to_string())
+    print("mean:", cmp.mean().round(2).to_dict())
 
 
 if __name__ == "__main__":

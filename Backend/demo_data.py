@@ -3,7 +3,7 @@
 Reads the raw CSVs (read-only, never modified). Contains three kinds of numbers,
 each labelled in the JSON:
 - recorded: stock, usage, donations from the raw files ("<5" -> seeded 0-4, flagged).
-- forecast: a simple, NOT validated baseline for stock (SPEC 7 proposal).
+- forecast: stock from the same time of year in earlier years (seasonal_forecast, backtested).
 - demo: synthetic bookings for the coming days, sized from Booking.csv (SPEC 3.1).
 
 Run from Backend/:  python demo_data.py
@@ -30,6 +30,7 @@ BOOKING_TYPE_CODES = {"O_NEG": "O-", "O_POS": "O+", "A_NEG": "A-", "A_POS": "A+"
 OUTPUT_PATH = BASE_DIR.parent / "frontend" / "public" / "demo-data.json"
 
 HORIZON_DAYS = 14  # forecast / demo-booking horizon
+SEASON_WEEKS = 4  # seasonal forecast: same weekday within +-4 weeks of the date, in every earlier year
 BASELINE_WEEKS = 8  # history used by the stock baseline
 BAND_Z = 1.28  # ~80 % band under a normal assumption
 
@@ -84,9 +85,62 @@ class ForecastPoint:
     hi: float
 
 
+def season_values(series: pd.Series, day: pd.Timestamp, as_of: pd.Timestamp,
+                  weeks: int = SEASON_WEEKS) -> list[float]:
+    """Values of `series` at the same time of year in every EARLIER year: the same weekday
+    (364 days back per year) within +-`weeks` weeks of `day`. Only days up to `as_of`."""
+    out: list[float] = []
+    first = series.index.min()
+    k = 1
+    while day - pd.Timedelta(days=364 * k) >= first:
+        centre = day - pd.Timedelta(days=364 * k)
+        for w in range(-weeks, weeks + 1):
+            d = centre + pd.Timedelta(days=7 * w)
+            if d <= as_of:
+                v = series.get(d)
+                if v is not None and np.isfinite(v):
+                    out.append(float(v))
+        k += 1
+    return out
+
+
+def seasonal_forecast(stock: pd.Series, as_of: pd.Timestamp, horizon: int = HORIZON_DAYS,
+                      weeks: int = SEASON_WEEKS) -> list[ForecastPoint]:
+    """Stock forecast from the same time of year in ALL earlier years [TEAM, 2026-11-17].
+
+    For each coming day: the day-to-day change in stock, in %, on the same weekday within
+    +-`weeks` weeks of that date in every earlier year, averaged; the forecast applies these
+    changes one after another from today's stock. Averaged as log changes (a geometric mean of
+    the % changes), so +10 % and -10 % cancel out; plain % would drift upwards.
+    Weekday-aligned (364 days back), because stock has a strong weekly rhythm (low Monday, high
+    Friday); the same calendar date falls on another weekday each year. The +-4 weeks window
+    smooths one-off days in a single year. No earlier year yet: all past days on that weekday.
+    Band: +-1.28 x the spread of those changes, added up over the days ahead (about 80 %).
+    Days with stock 0 (reporting gaps) are left out. Backtest: forecast_backtest.py.
+    """
+    s = stock.astype(float)
+    s = s[(s.index <= as_of)].where(s > 0)
+    change = np.log(s / s.shift(1, freq="D").reindex(s.index))
+    level = float(s.dropna().iloc[-1])
+    cum_m = cum_v = 0.0
+    points: list[ForecastPoint] = []
+    for h in range(1, horizon + 1):
+        day = as_of + pd.Timedelta(days=h)
+        vals = season_values(change, day, as_of, weeks)
+        if len(vals) < 3:  # first year of data: no earlier year to learn from
+            vals = [float(v) for v in change[change.index.day_of_week == day.day_of_week].dropna()]
+        cum_m += float(np.mean(vals)) if vals else 0.0
+        cum_v += float(np.var(vals, ddof=1)) if len(vals) > 1 else 0.0
+        half = BAND_Z * np.sqrt(cum_v)
+        points.append(ForecastPoint(day.strftime("%Y-%m-%d"), round(level * np.exp(cum_m), 1),
+                                    round(level * np.exp(cum_m - half), 1), round(level * np.exp(cum_m + half), 1)))
+    return points
+
+
 def stock_baseline(stock: pd.Series, as_of: pd.Timestamp, horizon: int = HORIZON_DAYS,
                    weeks: int = BASELINE_WEEKS) -> list[ForecastPoint]:
-    """Demo baseline: last stock + mean daily change per weekday (last `weeks` weeks).
+    """OLD baseline (replaced by seasonal_forecast, 2026-11-17; kept for comparison):
+    last stock + mean daily change per weekday (last `weeks` weeks).
 
     Band widens with sqrt(h). Not validated against past data (SPEC 7).
     `stock` is indexed by date for one blood type.
@@ -214,6 +268,39 @@ def _read_typed_bookings(path: Path = BOOKING_TYPE_PATH) -> pd.DataFrame:
     return df[df["blood_type"].notna()]
 
 
+def project_stock(stock: pd.Series, don: pd.Series, use: pd.Series, booked: pd.Series,
+                  as_of: pd.Timestamp, end: pd.Timestamp, weeks: int = NEED_WEEKS) -> float:
+    """Future-need projection for one blood type from `as_of` to `end` (see future_need).
+
+    Uses only data up to `as_of` (stock, donations, usage of the last `weeks` weeks), plus the
+    bookings for the days ahead. All series are daily and indexed by date.
+    """
+    win = pd.date_range(as_of - pd.Timedelta(weeks=weeks) + pd.Timedelta(days=1), as_of)
+    d = don.reindex(win).fillna(0.0)
+    u = use.reindex(win).fillna(0.0)
+    b = booked.reindex(pd.date_range(win[0], end)).fillna(0.0)
+    ratio = float(d.sum() / b[win].sum()) if b[win].sum() > 0 else 0.0
+    loss = float((stock.reindex(win).diff() - (d.shift(1).fillna(0.0) - u)).mean())
+    loss = 0.0 if np.isnan(loss) else loss
+    use_wd = u.groupby(u.index.day_of_week).mean()
+    level = float(stock.loc[as_of])
+    for day in pd.date_range(as_of + pd.Timedelta(days=1), end):
+        level = max(0.0, level + ratio * b[day - pd.Timedelta(days=1)] - float(use_wd.get(day.day_of_week, 0.0)) + loss)
+    return level
+
+
+def need_signal(now: float, projected: float, desired: float, usual_low: float | None, usually_below: bool) -> str:
+    """The Future need signal (same rules as frontend/src/components/FutureNeed.tsx)."""
+    drop = projected < now * NEED_DROP
+    if drop and usual_low is not None and projected < usual_low:
+        return "need"
+    if drop:
+        return "down"
+    if projected >= desired:
+        return "fine"
+    return "steady-usual" if usually_below else "steady"
+
+
 def future_need(rec: pd.DataFrame, as_of: pd.Timestamp, desired: dict[str, int]) -> dict[str, object]:
     """SKETCH projection for the "Future need" panel [TEAM, 2026-11-17].
 
@@ -223,7 +310,7 @@ def future_need(rec: pd.DataFrame, as_of: pd.Timestamp, desired: dict[str, int])
                                             last NEED_WEEKS weeks)
              - usage per weekday (mean, last NEED_WEEKS weeks)
              + the mean unexplained daily change (losses), last NEED_WEEKS weeks.
-    Rough: not backtested as a whole.
+    Backtested in future_need_backtest.py (docs/FORECASTS.md, section 6).
     """
     raw = pd.read_csv(BOOKING_PATH, sep=";", encoding="utf-8-sig", dtype=str)
     raw.columns = ["date", "status", "n"]
@@ -235,22 +322,14 @@ def future_need(rec: pd.DataFrame, as_of: pd.Timestamp, desired: dict[str, int])
     cal = pd.date_range(as_of - pd.Timedelta(weeks=NEED_WEEKS), complete)
     booked_bt = booked_bt.reindex(cal).fillna(0.0)
     win = pd.date_range(as_of - pd.Timedelta(weeks=NEED_WEEKS) + pd.Timedelta(days=1), as_of)
-    days = pd.date_range(as_of + pd.Timedelta(days=1), complete)
     year_ago = as_of - pd.Timedelta(days=364)
     types: dict[str, object] = {}
     for bt in BLOOD_TYPES:
         sub = rec[rec["blood_type"] == bt].set_index("date")
         sub.index = pd.DatetimeIndex(sub.index)
         stock = sub["stock"].astype(float)
-        don = sub["donations"].reindex(win).fillna(0.0)
-        use = sub["usage"].reindex(win).fillna(0.0)
         b = booked_bt.get(bt, pd.Series(0.0, index=cal))
-        ratio = float(don.sum() / b[win].sum()) if b[win].sum() > 0 else 0.0
-        loss = float((stock.reindex(win).diff() - (don.shift(1).fillna(0.0) - use)).mean())
-        use_wd = use.groupby(use.index.day_of_week).mean()
-        level = float(stock.loc[as_of])
-        for d in days:
-            level = max(0.0, level + ratio * b[d - pd.Timedelta(days=1)] - float(use_wd.get(d.day_of_week, 0.0)) + loss)
+        level = project_stock(stock, sub["donations"].astype(float), sub["usage"].astype(float), b, as_of, complete)
         last_year = stock[(stock.index > year_ago) & (stock.index <= as_of) & (stock > 0)]
         types[bt] = {
             "now": round(float(stock.loc[as_of])),
@@ -267,7 +346,10 @@ def flow_forecast(sub: pd.DataFrame, as_of: pd.Timestamp, booked: pd.Series,
                   horizon: int = HORIZON_DAYS, weeks: int = BASELINE_WEEKS) -> list[dict[str, object]]:
     """Forecast of used and donated units per day for one blood type [TEAM, 2026-11-17].
 
-    Used: per weekday, the median of the last `weeks` weeks, band = 10th-90th percentile.
+    Used: the average of (a) the median usage on that weekday in the last `weeks` weeks and (b) the
+    mean usage on the same weekday within +-SEASON_WEEKS weeks of that date in all earlier years
+    (TEAM 2026-11-17: use the whole history; the blend tested best). Band = 10th-90th percentile
+    of all those days together.
     Donated: the REAL bookings for that day and type (Bookingdata med blodtype.csv) times
     donations per booking (last `weeks` weeks); band = 10th-90th percentile of that daily
     ratio. Days with no bookings give 0 donations (donations follow bookings, Mon-Thu).
@@ -276,6 +358,8 @@ def flow_forecast(sub: pd.DataFrame, as_of: pd.Timestamp, booked: pd.Series,
     sub = sub.set_axis(pd.DatetimeIndex(sub.index))
     win = pd.date_range(as_of - pd.Timedelta(weeks=weeks) + pd.Timedelta(days=1), as_of)
     use = sub["usage"].astype(float).reindex(win)
+    all_use = sub["usage"].astype(float)
+    all_use = all_use[all_use.index <= as_of]
     don = sub["donations"].astype(float).reindex(win).fillna(0.0)
     booked = booked.fillna(0.0)
     b = booked.reindex(win).fillna(0.0)
@@ -287,13 +371,16 @@ def flow_forecast(sub: pd.DataFrame, as_of: pd.Timestamp, booked: pd.Series,
     for h in range(1, horizon + 1):
         day = as_of + pd.Timedelta(days=h)
         u = by_wd.get_group(day.day_of_week).dropna() if day.day_of_week in by_wd.groups else pd.Series(dtype=float)
+        past = season_values(all_use, day, as_of)
+        parts = ([float(u.median())] if len(u) else []) + ([float(np.mean(past))] if past else [])
+        pool = list(u.values) + past
         n = float(booked.get(day, 0.0))
         n = 0.0 if np.isnan(n) else n
         out.append({
             "date": day.strftime("%Y-%m-%d"),
-            "usage": round(float(u.median()), 1) if len(u) else 0.0,
-            "usageLo": round(float(u.quantile(0.1)), 1) if len(u) else 0.0,
-            "usageHi": round(float(u.quantile(0.9)), 1) if len(u) else 0.0,
+            "usage": round(float(np.mean(parts)), 1) if parts else 0.0,
+            "usageLo": round(float(np.quantile(pool, 0.1)), 1) if pool else 0.0,
+            "usageHi": round(float(np.quantile(pool, 0.9)), 1) if pool else 0.0,
             "donations": round(n * ratio, 1),
             "donationsLo": round(n * min(r_lo, ratio), 1),
             "donationsHi": round(n * max(r_hi, ratio), 1),
@@ -337,8 +424,8 @@ def build(seed: int = RANDOM_SEED) -> dict[str, object]:
                     sub["date"], sub["stock"], sub["stock_est"], sub["quarantine"], sub["quarantine_est"],
                     sub["usage"], sub["usage_est"], sub["donations"], sub["donations_est"])
             ],
-            "forecast": [p.__dict__ for p in stock_baseline(stock_series, as_of)],
-            "forecastWithQuarantine": [p.__dict__ for p in stock_baseline(with_q_series, as_of)],
+            "forecast": [p.__dict__ for p in seasonal_forecast(stock_series, as_of)],
+            "forecastWithQuarantine": [p.__dict__ for p in seasonal_forecast(with_q_series, as_of)],
             # used / donated ahead: usage by weekday, donations from the real bookings per type
             "flowForecast": flow_forecast(sub.set_index("date"), as_of,
                                           booked_by_type.get(bt, pd.Series(dtype=float))),
@@ -349,7 +436,7 @@ def build(seed: int = RANDOM_SEED) -> dict[str, object]:
         "asOf": as_of.strftime("%Y-%m-%d"),
         "notes": {
             "recorded": "Raw files. '<5' replaced by seeded random 0-4 and flagged (SPEC 3).",
-            "forecast": "DEMO baseline: last stock + mean weekday change, last 8 weeks. Backtested on past data (forecastAccuracy).",
+            "forecast": "Seasonal: % change on the same weekday within +-4 weeks of the date in all earlier years. Backtested on past data (forecastAccuracy).",
             "bookings": "Past: real Booking.csv (booket; cancelled = Aflyst + Sent aflyst + Udeblevet, "
                         "unconfirmed). Future: DEMO, synthetic, sized from Booking.csv. All blood types together. "
                         "bookingsByType: the same per donor blood type ('Bookingdata med blodtype.csv', "
