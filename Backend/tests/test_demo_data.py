@@ -66,3 +66,37 @@ def test_forecast_never_below_zero() -> None:
     s = _series([max(0.0, 70.0 - i) for i in range(70)])
     pts = stock_baseline(s, s.index[-1], horizon=14)
     assert all(p.mid >= 0 and p.lo >= 0 for p in pts)
+
+
+SAMPLE_TYPED = (
+    "\ufeffDato - bookingtid;Bookingstatus;Blodtype;Donor bookinger ProSang, antal\r\n"
+    "01-10-2026;booket;O_NEG;20\r\n"
+    "01-10-2026;Aflyst;O_NEG;3\r\n"
+    "01-10-2026;booket;A_POS;30\r\n"
+    "01-10-2026;ledig;Ukendt;50\r\n"
+    "03-10-2026;booket;O_NEG;9\r\n"
+)
+
+
+def test_bookings_by_type_maps_codes_drops_unknown_and_stops_at_as_of(tmp_path: Path) -> None:
+    from demo_data import bookings_history_by_type
+    f = tmp_path / "typed.csv"
+    f.write_bytes(SAMPLE_TYPED.encode("utf-8"))
+    by = bookings_history_by_type(pd.Timestamp("2026-10-02"), np.random.default_rng(0), f)
+    assert [(r["date"], r["booked"], r["cancelled"]) for r in by["O-"]] == [("2026-10-01", 20, 3)]
+    assert by["A+"][0]["booked"] == 30
+    assert by["B-"] == []
+
+
+def test_flow_forecast_usage_by_weekday_and_donations_from_bookings() -> None:
+    from demo_data import flow_forecast
+    idx = pd.date_range(end="2026-09-30", periods=56, freq="D")
+    sub = pd.DataFrame({"usage": [10.0 if d.day_of_week < 5 else 4.0 for d in idx],
+                        "donations": [9.0 if d.day_of_week < 4 else 0.0 for d in idx]}, index=idx)
+    booked = pd.Series([10.0 if d.day_of_week < 4 else 0.0 for d in idx], index=idx)
+    booked[pd.Timestamp("2026-10-01")] = 20.0  # Thursday, real future booking
+    out = flow_forecast(sub, pd.Timestamp("2026-09-30"), booked, horizon=4)
+    assert [o["date"] for o in out] == ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"]
+    assert out[0]["usage"] == 10.0 and out[2]["usage"] == 4.0  # weekday vs Saturday
+    assert out[0]["donations"] == 18.0  # 20 booked x 0.9 donations per booking
+    assert out[1]["donations"] == 0.0  # no bookings that day

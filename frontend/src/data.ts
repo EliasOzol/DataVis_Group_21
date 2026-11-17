@@ -7,6 +7,7 @@ import type {
   BookingHistoryPeriod,
   BookingPeriod,
   DemoData,
+  FlowForecastPeriod,
   ForecastPeriod,
   Granularity,
   TimeRange,
@@ -107,6 +108,16 @@ export function aggregateForecast(td: TypeData, g: Granularity): ForecastPeriod[
     });
 }
 
+/** Used / donated ahead, summed per period (sums of lo / hi: a wide, conservative band). */
+export function aggregateFlowForecast(td: TypeData, g: Granularity): FlowForecastPeriod[] {
+  const groups = groupBy(td.flowForecast ?? [], (p) => periodStart(parseDate(p.date), g).getTime());
+  const keys = ["usage", "usageLo", "usageHi", "donations", "donationsLo", "donationsHi"] as const;
+  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([t, pts]) => ({
+    start: new Date(t),
+    ...Object.fromEntries(keys.map((k) => [k, pts.reduce((s, p) => s + p[k], 0)])) as Omit<FlowForecastPeriod, "start">,
+  }));
+}
+
 /**
  * Demo bookings summed per period. Summing per-day lo/hi gives a wider band
  * than a true interval of the sum would: conservative, fine for a layout demo.
@@ -138,6 +149,45 @@ export function aggregateBookingHistory(list: readonly BookingHistoryDay[], g: G
       estimated: days.some((d) => d.bookedEst || d.cancelledEst
         || SHOWN_STATUSES.some((st) => d.byStatusEst?.[st])),
     }));
+}
+
+/**
+ * Booking history for the selected blood types (TEAM, 2026-11-17: bookings per blood type).
+ * All types selected -> Booking.csv itself (exact totals, incl. bookings with unknown type);
+ * otherwise the per-type rows of the selected types, summed per day ("<5" cells are estimates).
+ */
+export function bookingHistoryFor(data: DemoData, selected: ReadonlySet<BloodType>): BookingHistoryDay[] {
+  if (!data.bookingsByType || BLOOD_TYPES.every((bt) => selected.has(bt))) return data.bookingsHistory;
+  const acc = new Map<string, BookingHistoryDay>();
+  for (const bt of BLOOD_TYPES) {
+    if (!selected.has(bt)) continue;
+    for (const d of data.bookingsByType[bt] ?? []) {
+      const c = acc.get(d.date) ?? { date: d.date, booked: 0, bookedEst: false, cancelled: 0, cancelledEst: false, byStatus: {}, byStatusEst: {} };
+      c.booked += d.booked;
+      c.bookedEst ||= d.bookedEst;
+      c.cancelled += d.cancelled;
+      c.cancelledEst ||= d.cancelledEst;
+      for (const [st, v] of Object.entries(d.byStatus)) c.byStatus[st] = (c.byStatus[st] ?? 0) + v;
+      for (const [st, e] of Object.entries(d.byStatusEst ?? {})) c.byStatusEst![st] = (c.byStatusEst![st] ?? false) || e;
+      acc.set(d.date, c);
+    }
+  }
+  return [...acc.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * The selected types' share of all booked donors over the last 8 weeks of history. The demo
+ * future bookings have no blood type, so they are scaled by this share when not all types are selected.
+ */
+export function bookedShare(data: DemoData, selected: ReadonlySet<BloodType>): number {
+  if (!data.bookingsByType || BLOOD_TYPES.every((bt) => selected.has(bt))) return 1;
+  const last = data.bookingsHistory.at(-1)?.date;
+  if (!last) return 1;
+  const from = utcDay.offset(parseDate(last), -56).toISOString().slice(0, 10);
+  const sum = (list: readonly BookingHistoryDay[]) => list.filter((d) => d.date > from).reduce((s, d) => s + d.booked, 0);
+  const all = BLOOD_TYPES.reduce((s, bt) => s + sum(data.bookingsByType![bt] ?? []), 0);
+  const sel = BLOOD_TYPES.filter((bt) => selected.has(bt)).reduce((s, bt) => s + sum(data.bookingsByType![bt] ?? []), 0);
+  return all > 0 ? sel / all : 1;
 }
 
 /** First recorded day across all blood types. */
@@ -216,18 +266,28 @@ export interface RadarValue {
   estimated: boolean;
 }
 
-/** % of desired for each type at the period starting `at` (recorded or forecast). */
+/**
+ * % of desired for each type at the period starting `at` (recorded or forecast).
+ * `preferRecorded`: a period with recorded days shows its latest recorded stock, not the
+ * forecast end value. Used when nothing is hovered, so the overview shows the latest data
+ * the same way for Day / Week / Month (a week that runs past the data date was blurred,
+ * while Day and Month were not).
+ */
 export function radarValues(
   agg: Record<BloodType, { recorded: TypePeriod[]; forecast: ForecastPeriod[] }>,
   data: DemoData,
   at: Date,
+  preferRecorded = false,
 ): RadarValue[] {
   return BLOOD_TYPES.map((bt) => {
     const desired = data.types[bt].desired;
     const rec = agg[bt].recorded.find((p) => p.start.getTime() === at.getTime());
     const fc = agg[bt].forecast.find((p) => p.start.getTime() === at.getTime());
-    // A period after as-of that also has recorded days: prefer the forecast end value.
-    const useForecast = fc !== undefined && (rec === undefined || fc.through > rec.start);
+    // A period after as-of that also has recorded days: prefer the forecast end value
+    // (unless preferRecorded and the period has a recorded stock).
+    const hasRecorded = rec !== undefined && rec.stock !== null;
+    const useForecast = fc !== undefined && (rec === undefined || fc.through > rec.start)
+      && !(preferRecorded && hasRecorded);
     const value = useForecast ? fc.mid : (rec?.stock ?? null);
     return {
       bloodType: bt,

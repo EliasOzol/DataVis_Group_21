@@ -1,13 +1,14 @@
 import { utcDay, utcFormat } from "d3";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  aggregateBookingHistory, aggregateBookings, aggregateForecast, aggregateType, dataStart, parseDate,
+  aggregateBookingHistory, aggregateBookings, aggregateFlowForecast, aggregateForecast, aggregateType, bookedShare, bookingHistoryFor, dataStart, parseDate,
   periodEnd, periodStart, radarValues, windowFor, withQuarantine,
 } from "./data";
 import { YearSlider } from "./components/YearSlider";
 import { BookingsPanel } from "./components/BookingsPanel";
 import { DataTable } from "./components/DataTable";
 import { RadarOverview } from "./components/RadarOverview";
+import { FutureNeed } from "./components/FutureNeed";
 import { TypeRow } from "./components/TypeRow";
 import { CompatibilityRow } from "./components/CompatibilityRow";
 import { SelectionNumbers, type Selection } from "./components/SelectionNumbers";
@@ -73,7 +74,8 @@ export function App({ data }: { data: DemoData }) {
     const out = {} as Record<BloodType, ReturnType<typeof build>>;
     function build(bt: BloodType) {
       const td = inclQuarantine ? withQuarantine(data.types[bt]) : data.types[bt];
-      return { desired: td.desired, recorded: aggregateType(td, granularity), forecast: aggregateForecast(td, granularity) };
+      return { desired: td.desired, recorded: aggregateType(td, granularity), forecast: aggregateForecast(td, granularity),
+        flow: aggregateFlowForecast(td, granularity) };
     }
     for (const bt of BLOOD_TYPES) out[bt] = build(bt);
     return out;
@@ -84,7 +86,8 @@ export function App({ data }: { data: DemoData }) {
     const out = {} as typeof agg;
     for (const bt of BLOOD_TYPES) {
       const td = inclQuarantine ? withQuarantine(data.types[bt]) : data.types[bt];
-      out[bt] = { desired: td.desired, recorded: aggregateType(td, "day"), forecast: aggregateForecast(td, "day") };
+      out[bt] = { desired: td.desired, recorded: aggregateType(td, "day"), forecast: aggregateForecast(td, "day"),
+        flow: aggregateFlowForecast(td, "day") };
     }
     return out;
   }, [agg, data, granularity, inclQuarantine]);
@@ -106,15 +109,21 @@ export function App({ data }: { data: DemoData }) {
     for (const d of dailyStock[bt]) if (d.t >= a && d.t < b) { sum += d.v; n += 1; }
     return n ? sum / n : null;
   };
+  /** Option B "usually below" [TEAM, 2026-11-17]: types whose stock (free, or free + quarantine)
+   *  was below desired on >= 90 % of the recorded days in the 12 months up to the data date */
+  const usuallyBelow = useMemo(() => {
+    const to = utcDay.offset(asOf, 1).getTime();
+    const from = utcDay.offset(asOf, -364).getTime();
+    return new Set(BLOOD_TYPES.filter((bt) => {
+      const days = dailyStock[bt].filter((d) => d.t >= from && d.t < to && d.v > 0);
+      return days.length > 0 && days.filter((d) => d.v < data.types[bt].desired).length / days.length >= 0.9;
+    }));
+  }, [dailyStock, asOf, data]);
   // Layer order bottom → top = the one blood-type order O-, O+, A-, A+, B-, B+, AB-, AB+
   // [TEAM, 2026-11-16; replaces the stability order of SPEC 4.5]. Colour check passes for it (5.1).
   const order = BLOOD_TYPES;
   const desiredMap = useMemo(
     () => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, data.types[bt].desired])) as Record<BloodType, number>, [data]);
-  const bookings = useMemo(() => aggregateBookings(data.bookingsDemo, granularity), [data, granularity]);
-  const history = useMemo(() => aggregateBookingHistory(data.bookingsHistory, granularity), [data, granularity]);
-  const bookingsDay = useMemo(() => aggregateBookings(data.bookingsDemo, "day"), [data]);
-  const historyDay = useMemo(() => aggregateBookingHistory(data.bookingsHistory, "day"), [data]);
   const start = useMemo(() => dataStart(data), [data]);
   // End of the slider: day after the last forecast / demo-booking day.
   const end = useMemo(() => {
@@ -137,6 +146,19 @@ export function App({ data }: { data: DemoData }) {
   // latest day, an AI choice in the first view; types below desired stay marked in the overview.)
   const defaultSel = useMemo<ReadonlySet<BloodType>>(() => new Set(BLOOD_TYPES), []);
   const [selected, setSelected] = useState<ReadonlySet<BloodType>>(defaultSel);
+  // Bookings follow the selected blood types (per-type booking data, TEAM 2026-11-17).
+  // The demo future bookings have no type: scaled by the selected types' share of booked donors.
+  const bookingHist = useMemo(() => bookingHistoryFor(data, selected), [data, selected]);
+  const demoBookings = useMemo(() => {
+    const k = bookedShare(data, selected);
+    return k === 1 ? data.bookingsDemo : data.bookingsDemo.map((b) => ({
+      ...b, booked: Math.round(b.booked * k), expected: b.expected * k, lo: b.lo * k, hi: b.hi * k,
+    }));
+  }, [data, selected]);
+  const bookings = useMemo(() => aggregateBookings(demoBookings, granularity), [demoBookings, granularity]);
+  const history = useMemo(() => aggregateBookingHistory(bookingHist, granularity), [bookingHist, granularity]);
+  const bookingsDay = useMemo(() => aggregateBookings(demoBookings, "day"), [demoBookings]);
+  const historyDay = useMemo(() => aggregateBookingHistory(bookingHist, "day"), [bookingHist]);
 
   const window = range;
   const recordedMap = useMemo(
@@ -205,7 +227,7 @@ export function App({ data }: { data: DemoData }) {
   // In the compatibility view the radar follows the chosen mode (shared split / everything compatible).
   const radar = view === "compat"
     ? compatRadarValues(recordedMap, desiredMap, compatMode, radarAt, selected)
-    : radarValues(agg, data, radarAt);
+    : radarValues(agg, data, radarAt, hovered === null);
   const radarProps = view === "compat"
     ? {
         title: "Overview: stock that could cover each group, % of desired",
@@ -213,6 +235,19 @@ export function App({ data }: { data: DemoData }) {
         cap: compatMode === "full" ? 400 : undefined,
       }
     : {};
+  /** Overview subtitle. Nothing hovered: the overview shows the stock on one day (the last
+   *  recorded day in the window, at most the data date), whatever the Period, so the text
+   *  names that day instead of the week / month around it. Hovered: the hovered period. */
+  const radarLabel = useMemo(() => {
+    const fmt = PERIOD_FMT[granularity];
+    if (hovered) return fmt(hovered);
+    const cap = Math.min(periodEnd(focus, granularity).getTime(), utcDay.offset(asOf, 1).getTime());
+    let last = -Infinity;
+    for (const bt of BLOOD_TYPES) for (const d of dailyStock[bt]) if (d.t < cap && d.t > last) last = d.t;
+    if (last === -Infinity) return fmt(focus);
+    const day = new Date(last);
+    return `${PERIOD_FMT.day(day)}${day.getTime() === asOf.getTime() ? " (latest data)" : ""}`;
+  }, [hovered, focus, granularity, asOf, dailyStock]);
   const toggle = (bt: BloodType) =>
     setSelected((s) => { const n = new Set(s); if (n.has(bt)) n.delete(bt); else n.add(bt); return n; });
   /** blood types a hovered quick button (Rh−, Rh+, All, Reset view) would select: shown on the
@@ -415,9 +450,10 @@ export function App({ data }: { data: DemoData }) {
           {view === "explore" ? (
             // Explore: the charts add up the selected types. Click = only that type (again = all types),
             // double-click = add / remove, like the other pages.
-            <RadarOverview values={radar} periodLabel={fmt(radarAt)} selected={selected} onOpen={pickExplore} onToggle={toggle} />
+            <RadarOverview values={radar} periodLabel={radarLabel} selected={selected} onOpen={pickExplore} onToggle={toggle} usuallyBelow={usuallyBelow} />
           ) : (
-            <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={fmt(radarAt)} {...radarProps} />
+            <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={radarLabel} {...radarProps}
+              usuallyBelow={view === "compat" ? undefined : usuallyBelow} />
           )}
           {/* Numbers as a dropdown, closed at the start, so the left column (overview) does not
               scroll; when open, only the numbers scroll [TEAM, 2026-11-16] */}
@@ -438,6 +474,13 @@ export function App({ data }: { data: DemoData }) {
               )}
             </div>
           </details>
+          {/* Future need as a second dropdown under Numbers, closed at the start [TEAM, 2026-11-17] */}
+          {data.futureNeed && (
+            <details className="numbers-dd card">
+              <summary>Future need: do we need more donors?</summary>
+              <div className="numbers-body"><FutureNeed need={data.futureNeed} /></div>
+            </details>
+          )}
         </aside>
 
         <main className="main" ref={mainRef}>
@@ -447,7 +490,7 @@ export function App({ data }: { data: DemoData }) {
                 <YearSlider start={start} end={end} value={range}
                   onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
               </div>
-              <ExploreView data={data} inclQuarantine={inclQuarantine} cycle={cycle} types={shownTypes}
+              <ExploreView data={data} bookingHistory={bookingHist} inclQuarantine={inclQuarantine} cycle={cycle} types={shownTypes}
                 showTypical={showTypical} range={range} onNumbers={setExploreInfo} />
             </>
           ) : (<>
@@ -460,6 +503,8 @@ export function App({ data }: { data: DemoData }) {
               <span key={bt} className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={btColor(bt)} />
                 {TEXTURED.has(bt) && <rect width="12" height="12" rx="2" fill="url(#texture)" />}</svg>{bt}</span>
             ))}
+            <span className="key"><svg width="22" height="14"><g filter="url(#blur-soft)" opacity="0.55">
+              <rect x="1" y="7" width="20" height="5" fill={btColor("O+")} /><rect x="1" y="2" width="20" height="5" fill={btColor("A+")} /></g></svg>forecast</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth="1.4" /></svg>desired</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
           </div>
@@ -471,6 +516,7 @@ export function App({ data }: { data: DemoData }) {
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated</span>
+            <span className="key"><svg width="16" height="14"><g filter="url(#blur-soft)" opacity="0.55"><rect x="2" y="3" width="5" height="9" fill="var(--usage)" /><rect x="8" y="5" width="5" height="7" fill="var(--donations)" /></g></svg>used / donated ahead</span>
           </div>
           )}
           {/* linked zoom: ONE way back for all charts, pinned under the sticky bar so it is
@@ -490,7 +536,8 @@ export function App({ data }: { data: DemoData }) {
           {/* bookings have no blood type, so they do not belong in the compatibility view */}
           {view !== "compat" && (
             <BookingsPanel history={drilled({ chart: "bookings" }) ? historyDay : history}
-              demo={drilled({ chart: "bookings" }) ? bookingsDay : bookings} {...panel({ chart: "bookings" })} />
+              demo={drilled({ chart: "bookings" }) ? bookingsDay : bookings} {...panel({ chart: "bookings" })}
+              who={selected.size === BLOOD_TYPES.length ? "all blood types" : shownTypes.join(", ")} />
           )}
 
           {shownTypes.length === 0 && <div className="card">No blood types selected.</div>}
@@ -507,6 +554,7 @@ export function App({ data }: { data: DemoData }) {
                   average={averageIn(bt, zoomOf({ chart: "type", bt })?.range ?? range)}
                   recorded={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].recorded}
                   forecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].forecast}
+                  flowForecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].flow}
                   accuracy={data.types[bt].forecastAccuracy}
                   {...panel({ chart: "type", bt })} />
               ))}

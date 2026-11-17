@@ -1,5 +1,6 @@
 /**
- * Bookings, all blood types together (Booking.csv has no blood type, SPEC 3.1).
+ * Bookings for the selected blood types (per-type booking data, TEAM 2026-11-17; all types =
+ * Booking.csv). Demo future bookings have no type: scaled by the selected types' share.
  * Past: REAL history, ONE bar per period. The solid bottom part = booked ("booket");
  * on top of it, touching (4.6.16), one segment per status [TEAM, 2026-11-16]:
  * rebooked (Ombooket), cancelled (Aflyst), cancelled late (Sent aflyst), no-show
@@ -28,6 +29,8 @@ interface Props extends ZoomProps {
   brush: TimeRange | null;
   onHover: (d: Date | null) => void;
   onBrush: (r: TimeRange | null) => void;
+  /** which blood types the bars add up, e.g. "all blood types" or "O-, O+" */
+  who: string;
 }
 
 /** label and colour token per status (theme.css), bottom → top */
@@ -86,16 +89,25 @@ export function BookingsPanel(p: Props) {
   /** totals of a marked range (TEAM, 2026-11-16) */
   const rangeTip = (r: TimeRange) => {
     const inR = hist.filter((x) => inRange(x.start, r));
-    if (!inR.length) return null;
+    // demo bookings in the range, after the real history (like the chart and the pop-up)
+    const fR = demo.filter((x) => inRange(x.start, r) && !inR.some((h) => h.start.getTime() === x.start.getTime()));
+    if (!inR.length && !fR.length) return null;
     const tot = (f: (x: BookingHistoryPeriod) => number) => inR.reduce((s, x) => s + f(x), 0);
+    const ftot = (f: (x: BookingPeriod) => number) => fR.reduce((s, x) => s + f(x), 0);
     return (
       <dl>
-        {[...SHOWN_STATUSES].reverse().map((st) => (
-          <span key={st} style={{ display: "contents" }}>
-            <dt><Swatch c={STATUS[st].color} />{STATUS[st].label}</dt><dd>{tot((x) => x.byStatus[st])}</dd>
-          </span>
-        ))}
-        <dt><Swatch c="var(--booked)" />booked</dt><dd>{tot((x) => x.booked)}{inR.some((x) => x.estimated) ? " ~" : ""}</dd>
+        {inR.length > 0 && <>
+          {[...SHOWN_STATUSES].reverse().map((st) => (
+            <span key={st} style={{ display: "contents" }}>
+              <dt><Swatch c={STATUS[st].color} />{STATUS[st].label}</dt><dd>{tot((x) => x.byStatus[st])}</dd>
+            </span>
+          ))}
+          <dt><Swatch c="var(--booked)" />booked</dt><dd>{tot((x) => x.booked)}{inR.some((x) => x.estimated) ? " ~" : ""}</dd>
+        </>}
+        {fR.length > 0 && <>
+          <dt><i>booked (demo)</i></dt><dd><i>{ftot((x) => x.booked)}</i></dd>
+          <dt><i>cancelled (demo)</i></dt><dd><i>{Math.round(ftot((x) => x.booked - x.hi))}–{Math.round(ftot((x) => x.booked - x.lo))}</i></dd>
+        </>}
       </dl>
     );
   };
@@ -103,7 +115,7 @@ export function BookingsPanel(p: Props) {
   return (
     <div className="card">
       <div className="rowhead">
-        <h2>Bookings</h2>
+        <h2>Bookings · {p.who}</h2>
         <span className="readout">{readout}</span>
       </div>
       <div className="legend">
@@ -118,7 +130,7 @@ export function BookingsPanel(p: Props) {
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
         onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip} rangeTip={rangeTip}
         onZoomMarked={p.onZoomMarked} onClearMarked={p.onClearMarked}
-        height={190} label="Bookings, with rebooked, cancelled, cancelled late and no-show on top, all blood types">
+        height={190} label={`Bookings, with rebooked, cancelled, cancelled late and no-show on top, ${p.who}`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;
           const y = scaleLinear().domain([0, yMax * 1.05]).range([h, 0]).nice();

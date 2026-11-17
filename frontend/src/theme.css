@@ -186,6 +186,20 @@ header.bar .asof { color: var(--ink-2); font-size: 13px; }
 .numbers-dd[open] > summary::after { content: " ▴"; }
 .numbers-dd > summary:hover { background: var(--hover); border-radius: 10px; }
 .numbers-body > .card { border: 0; padding-top: 0; }
+/* Future need dropdown (TEAM, 2026-11-17): bar per type, signal text underneath (narrow column) */
+.future-need { padding: 0 12px 10px; }
+.future-need .sub { margin: 0 0 6px; }
+.need-row { padding: 5px 0; border-bottom: 1px solid var(--border); }
+.need-bar-line { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.need-bt { width: 30px; }
+.need-bar-line .num { font-variant-numeric: tabular-nums; min-width: 26px; text-align: right; }
+.need-bar { position: relative; flex: 1; height: 9px; background: var(--grid); border-radius: 3px; }
+.need-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--stock); opacity: 0.8; border-radius: 3px; filter: blur(0.6px); }
+.need-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--desired); }
+.need-signal { font-size: 11.5px; margin: 2px 0 0 36px; }
+.need-signal.need { color: var(--below); font-weight: 600; }
+.need-signal.ok { color: var(--above); }
+.need-signal.dim, .future-need .muted { color: var(--muted); font-weight: 400; }
 /* one scroll area in the side column: its tables do not scroll on their own */
 .side .tablewrap { max-height: none; overflow: visible; }
 .main { display: grid; gap: 12px; min-width: 0; }

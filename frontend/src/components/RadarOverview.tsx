@@ -4,6 +4,8 @@
  * jump to its detail row; double-click to show/hide the row (keyboard: Enter / Space).
  * Hidden types get a dashed, lighter label. Markers (4.6.24): below desired = orange ▼,
  * above desired = blue ▲, exactly at desired = black dot (shape + colour + text, V6).
+ * "Usually below" (Option B, TEAM 2026-11-17): a type below desired on at least 90 % of the
+ * days in the last 12 months gets a hollow ▼ and the text "usually below" when it is below.
  */
 import { lineRadial, curveLinearClosed } from "d3";
 import { useEffect, useRef } from "react";
@@ -26,6 +28,8 @@ interface Props {
   cap?: number;
   /** replaces the click instructions in the subtitle (Explore: click picks the type for the charts) */
   hint?: string;
+  /** types that are below desired on >= 90 % of days in the last 12 months (hollow ▼ when below) */
+  usuallyBelow?: ReadonlySet<BloodType>;
 }
 
 const SIZE = 340;
@@ -37,7 +41,7 @@ const RING_STEPS = [50, 100, 150, 200, 300, 400];
 /** A single click waits this long, so a double-click can cancel it (no jump before a show/hide). */
 const DOUBLE_CLICK_MS = 250;
 
-export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel, title, basis, cap = Infinity }: Props) {
+export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel, title, basis, cap = Infinity, usuallyBelow }: Props) {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (pending.current) clearTimeout(pending.current); }, []);
   const click = (bt: BloodType) => {
@@ -55,6 +59,8 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
   const n = values.length;
   const angle = (i: number) => (2 * Math.PI * i) / n;
   const isForecast = values.some((v) => v.isForecast);
+  const usual = (v: RadarValue) => usuallyBelow?.has(v.bloodType) ?? false;
+  const anyUsual = values.some((v) => usual(v) && v.pct !== null && Math.round(v.pct) < 100);
   const poly = lineRadial<RadarValue>()
     .angle((_, i) => angle(i))
     .radius((v) => r(v.pct ?? 0))
@@ -93,11 +99,13 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
             // rounded like the label: exactly 100 % = at desired (black dot) [TEAM, 2026-11-16]
             const atDesired = v.pct !== null && Math.round(v.pct) === 100;
             const below = v.pct !== null && !atDesired && v.pct < 100;
+            /** below now, and below on most days anyway: hollow ▼, muted label (Option B) */
+            const usualBelow = below && usual(v);
             const pr = r(v.pct ?? 0);
             const lx = Math.cos(a) * (R + 30);
             const ly = Math.sin(a) * (R + 30);
             const on = selected.has(v.bloodType);
-            const pctText = v.pct === null ? "no data" : `${Math.round(v.pct)} % of desired`;
+            const pctText = v.pct === null ? "no data" : `${Math.round(v.pct)} % of desired${usualBelow ? ", usually below desired" : ""}`;
             const tx = lx;
             return (
               <g key={v.bloodType}>
@@ -116,18 +124,22 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
                   {v.pct !== null && !atDesired && (
                     <path d={below ? "M-6,-4 L6,-4 L0,6 Z" : "M-6,4 L6,4 L0,-6 Z"}
                       transform={`translate(${Math.cos(a) * pr},${Math.sin(a) * pr})`}
-                      fill={below ? "var(--below)" : "var(--above)"} stroke="var(--surface)" strokeWidth={1.5} />
+                      fill={usualBelow ? "var(--surface)" : below ? "var(--below)" : "var(--above)"}
+                      stroke={usualBelow ? "var(--below)" : "var(--surface)"} strokeWidth={1.5} />
                   )}
-                  <rect x={lx - 34} y={ly - 17} width={68} height={34} rx={6}
+                  <rect x={lx - 38} y={ly - 17} width={76} height={usualBelow ? 42 : 34} rx={6}
                     fill={on ? "var(--hover)" : "transparent"} stroke={on ? "var(--ink-2)" : "var(--grid)"}
                     strokeDasharray={on ? undefined : "2 2"} />
                   <text x={tx} y={ly - 3} textAnchor="middle"
                     style={{ fill: on ? "var(--ink)" : "var(--muted)", fontSize: 13, fontWeight: on ? 700 : 500 }}>
                     {v.bloodType}
                   </text>
-                  <text x={tx} y={ly + 11} textAnchor="middle" style={{ fill: below ? "var(--below)" : "var(--ink-2)" }}>
+                  <text x={tx} y={ly + 11} textAnchor="middle" style={{ fill: below && !usualBelow ? "var(--below)" : "var(--ink-2)" }}>
                     {v.pct === null ? "no data" : `${Math.round(v.pct)} %${v.estimated ? " ~" : ""}`}
                   </text>
+                  {usualBelow && (
+                    <text x={tx} y={ly + 21} textAnchor="middle" style={{ fill: "var(--muted)", fontSize: 9 }}>usually below</text>
+                  )}
                 </g>
               </g>
             );
@@ -137,6 +149,9 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
       <div className="legend">
         <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.3" /></svg>desired (100 %)</span>
         <span className="key"><svg width="12" height="10"><path d="M0,1 L12,1 L6,10 Z" fill="var(--below)" /></svg>below desired</span>
+        {anyUsual && (
+          <span className="key"><svg width="12" height="10"><path d="M1,1.5 L11,1.5 L6,9 Z" fill="none" stroke="var(--below)" strokeWidth="1.5" /></svg>below, but usually is (≥ 90 % of days, last 12 months)</span>
+        )}
         <span className="key"><svg width="12" height="10"><path d="M0,9 L12,9 L6,0 Z" fill="var(--above)" /></svg>above desired</span>
         <span className="key"><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--stock)" /></svg>at desired</span>
       </div>

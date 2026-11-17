@@ -5,7 +5,8 @@
  * on top, so spikes only move the top edge [TEAM, 2026-11-12].
  * Identity: colour + direct label at the right end of each layer (V6).
  * Desired stock of the recipient's own type: dashed line (V5). Recorded stock as layers;
- * the demo forecast of the total as a blurred band + line after it (V3, TEAM 2026-11-16).
+ * the forecast as the same stacked layers, blurred like the future booking bars (TEAM 2026-11-17),
+ * with the range of the total as a soft band behind them (V3/V4).
  */
 import { area, line, max, scaleLinear, type ScaleTime } from "d3";
 import { inRange, periodEnd } from "../data";
@@ -95,14 +96,24 @@ export function CompatibilityRow(p: Props) {
   /** values of a marked range (TEAM, 2026-11-16) */
   const rangeTip = (r: TimeRange) => {
     const inR = rows.filter((x) => inRange(x.start, r));
-    if (!inR.length) return null;
+    const fR = fc.filter((x) => inRange(x.start, r));
+    if (!inR.length && !fR.length) return null;
     const t = inR.map(total);
-    const avg = t.reduce((a, b) => a + b, 0) / t.length;
+    const avg = t.length ? t.reduce((a, b) => a + b, 0) / t.length : 0;
+    const fEnd = fR.at(-1);
+    const fLow = fR.reduce<(typeof fR)[number] | undefined>((m, x) => (!m || x.mid < m.mid ? x : m), undefined);
+    const fBelow = fR.filter((x) => x.mid < p.desired).length;
     return (
       <dl>
-        <dt>Total</dt><dd>{Math.round(t[0]!)} → {Math.round(t.at(-1)!)}</dd>
-        <dt>Low · high</dt><dd>{Math.round(Math.min(...t))} · {Math.round(Math.max(...t))}</dd>
-        <dt>Average</dt><dd>{Math.round(avg)} · {pct(avg)}</dd>
+        {t.length > 0 && <>
+          <dt>Total</dt><dd>{Math.round(t[0]!)} → {Math.round(t.at(-1)!)}</dd>
+          <dt>Low · high</dt><dd>{Math.round(Math.min(...t))} · {Math.round(Math.max(...t))}</dd>
+          <dt>Average</dt><dd>{Math.round(avg)} · {pct(avg)}</dd>
+        </>}
+        {/* forecast only as ranges, in italics like the pop-up (V4) */}
+        {fEnd && <><dt><i>Forecast at end</i></dt><dd><i>{Math.round(fEnd.lo)}–{Math.round(fEnd.hi)}</i></dd></>}
+        {fLow && fR.length > 1 && <><dt><i>Forecast lowest</i></dt><dd><i>{Math.round(fLow.lo)}–{Math.round(fLow.hi)}</i></dd></>}
+        {fR.length > 0 && <><dt><i>Below desired</i></dt><dd><i>{fBelow} of {fR.length}</i></dd></>}
         <dt>Desired {p.recipient}</dt><dd>{p.desired}</dd>
       </dl>
     );
@@ -181,16 +192,29 @@ export function CompatibilityRow(p: Props) {
                 </>
               )}
               <text x={4} y={ly.des} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round" style={{ fill: "var(--ink-2)" }}>desired {p.recipient} {p.desired}</text>
-              {/* forecast of the total: blurred band + blurred line from the last recorded total, never solid (V3) */}
+              {/* forecast: the stacked layers continue from the last recorded period, blurred as ONE
+                  group like the future booking bars (TEAM, 2026-11-17), never solid (V3); the range of
+                  the total stays as a soft band behind them (V4) */}
               {fc.length > 0 && (() => {
-                const pts = lastRow ? [{ start: lastRow.start, mid: total(lastRow), lo: total(lastRow), hi: total(lastRow) }, ...fc] : [...fc];
+                const fRows: Row[] = fc.map((f) => {
+                  const v = layers.map((d) => f.byDonor[d] ?? 0);
+                  const cum: number[] = [];
+                  v.reduce((s, x, i) => (cum[i] = s + x), 0);
+                  return { start: f.start, est: true, v, cum };
+                });
+                const pts = lastRow ? [lastRow, ...fRows] : fRows;
+                const band = lastRow ? [{ start: lastRow.start, lo: total(lastRow), hi: total(lastRow) }, ...fc] : [...fc];
                 const fx = (d: { start: Date }) => mid(x, d.start, p.granularity);
                 return (
                   <>
-                    <path d={area<(typeof pts)[number]>().x(fx).y0((d) => y(d.lo)).y1((d) => y(d.hi))(pts) ?? ""}
-                      fill="var(--stock)" opacity={0.18} filter="url(#blur-soft)" />
-                    <path d={line<(typeof pts)[number]>().x(fx).y((d) => y(d.mid))(pts) ?? ""}
-                      fill="none" stroke="var(--stock)" strokeWidth={2} opacity={0.75} filter="url(#blur-line)" />
+                    <path d={area<(typeof band)[number]>().x(fx).y0((d) => y(d.lo)).y1((d) => y(d.hi))(band) ?? ""}
+                      fill="var(--stock)" opacity={0.12} filter="url(#blur-soft)" />
+                    <g filter="url(#blur-soft)" opacity={0.55}>
+                      {layers.map((bt, i) => (
+                        <path key={`fc-${bt}`} fill={btColor(bt)}
+                          d={area<Row>().x(px).y0((r) => y((r.cum[i] ?? 0) - (r.v[i] ?? 0))).y1((r) => y(r.cum[i] ?? 0))(pts) ?? ""} />
+                      ))}
+                    </g>
                   </>
                 );
               })()}

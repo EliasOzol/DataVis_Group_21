@@ -1,7 +1,7 @@
 ﻿/**
  * Explore: compare periods by their place in a cycle (SPEC 4.6.3 / 4.6.4).
  * All variables, split over three circular charts side by side [TEAM, 2026-11-13]:
- * stock · usage / donations · cancellations (all types together).
+ * stock · usage / donations · cancellations (all follow the selected blood types).
  * The lines are the data (one per year, or one per week); the typical day
  * (median + middle 50 %) is an optional overlay. Click a chart to enlarge it.
  */
@@ -11,12 +11,14 @@ import {
   cancelSeries, dailySeries, MIN_BOOKING_DAYS, MIN_DAYS, typicalProfile, weekLines, yearProfiles,
   type Cycle, type DailyValue,
 } from "../cycles";
-import type { BloodType, DemoData, TimeRange, TypeData } from "../types";
+import type { BloodType, BookingHistoryDay, DemoData, TimeRange, TypeData } from "../types";
 import { BLOOD_TYPES } from "../types";
 import { CycleChart, type FocusInfo } from "./CycleChart";
 
 interface Props {
   data: DemoData;
+  /** booking history of the selected blood types (all types = Booking.csv) */
+  bookingHistory: readonly BookingHistoryDay[];
   inclQuarantine: boolean;
   cycle: Cycle;
   /** selected blood types (header menu / overview); the charts add them up */
@@ -48,7 +50,7 @@ function Switch<T extends string>({ value, options, onChange }: { value: T; opti
   );
 }
 
-export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypical, range, onNumbers }: Props) {
+export function ExploreView({ data, bookingHistory, inclQuarantine, cycle, types: sel, showTypical, range, onNumbers }: Props) {
   const [flow, setFlow] = useState<"usage" | "donations">("usage");
   const [cancelAs, setCancelAs] = useState<"count" | "share">("count");
   const [expanded, setExpanded] = useState<ChartId | null>(null);
@@ -61,8 +63,8 @@ export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypic
   const stock = useMemo(() => profiles(dailySeries(types, sel, "stock"), cycle, range), [types, selKey, cycle, range]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const flows = useMemo(() => profiles(dailySeries(types, sel, flow), cycle, range), [types, selKey, flow, cycle, range]);
-  const cancels = useMemo(() => profiles(cancelSeries(data.bookingsHistory, cancelAs), cycle, range, MIN_BOOKING_DAYS),
-    [data, cancelAs, cycle, range]);
+  const cancels = useMemo(() => profiles(cancelSeries(bookingHistory, cancelAs), cycle, range, MIN_BOOKING_DAYS),
+    [bookingHistory, cancelAs, cycle, range]);
   /** which types the per-type charts add up, for their titles */
   const who = sel.length === BLOOD_TYPES.length ? "all types" : sel.length === 0 ? "no types selected" : sel.join(", ");
 
@@ -85,7 +87,7 @@ export function ExploreView({ data, inclQuarantine, cycle, types: sel, showTypic
         controls={<Switch value={flow} onChange={setFlow} options={[["usage", "Used"], ["donations", "Donated"]]} />} />
     ),
     cancel: (
-      <CycleChart key="cancel" title="Cancelled bookings · all types" unit={cancelAs === "count" ? "per booking day" : "% of all bookings (booked + cancelled), per booking day"}
+      <CycleChart key="cancel" title={`Cancelled bookings · ${who}`} unit={cancelAs === "count" ? "per booking day" : "% of all bookings (booked + cancelled), per booking day"}
         percent={cancelAs === "share"} {...common("cancel", cancels)}
         controls={<Switch value={cancelAs} onChange={setCancelAs} options={[["count", "Count"], ["share", "% cancelled"]]} />} />
     ),

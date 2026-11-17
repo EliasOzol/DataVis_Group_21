@@ -259,7 +259,11 @@ export function allocatePeriods(
  * gives "no data".
  */
 /** Forecast of the compatible stock for one recipient group: demo, a range (V4). */
-export interface CompatForecast { start: Date; mid: number; lo: number; hi: number }
+export interface CompatForecast {
+  start: Date; mid: number; lo: number; hi: number;
+  /** the mid forecast split by donor type (same rule), for the blurred stacked layers [TEAM, 2026-11-17] */
+  byDonor: Partial<Record<BloodType, number>>;
+}
 
 /**
  * Forecast in the compatibility view [TEAM, 2026-11-16]: the per-type demo forecast
@@ -278,9 +282,11 @@ export function forecastPeriods(
   const asPeriods = (k: "mid" | "lo" | "hi") => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt,
     forecast[bt].map((f): TypePeriod => ({ start: f.start, stock: f[k], usage: 0, donations: 0,
       estimated: false, stockEst: false, usageEst: false, donationsEst: false }))])) as Record<BloodType, TypePeriod[]>;
+  const midAlloc = new Map<number, AllocatedPeriod>();
   const totals = (k: "mid" | "lo" | "hi") => {
     const m = new Map<number, Record<BloodType, number>>();
     for (const per of allocatePeriods(asPeriods(k), desired, mode, window, included)) {
+      if (k === "mid") midAlloc.set(per.start.getTime(), per);
       m.set(per.start.getTime(), Object.fromEntries(BLOOD_TYPES.map((r) =>
         [r, Object.values(per.alloc[r]).reduce((s, v) => s + (v ?? 0), 0)])) as Record<BloodType, number>);
     }
@@ -294,7 +300,7 @@ export function forecastPeriods(
     if (!l || !h) continue;
     for (const bt of BLOOD_TYPES) {
       const v = [l[bt], m[bt], h[bt]];
-      out[bt].push({ start: new Date(t), mid: m[bt], lo: Math.min(...v), hi: Math.max(...v) });
+      out[bt].push({ start: new Date(t), mid: m[bt], lo: Math.min(...v), hi: Math.max(...v), byDonor: { ...midAlloc.get(t)?.alloc[bt] } });
     }
   }
   return out;

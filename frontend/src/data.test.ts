@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { aggregateBookingHistory, aggregateBookings, aggregateForecast, aggregateType, groupedBars, parseDate, summarize, windowFor, withQuarantine } from "./data";
-import type { TypeData } from "./types";
+import { aggregateBookingHistory, aggregateBookings, aggregateFlowForecast, aggregateForecast, aggregateType, bookingHistoryFor, groupedBars, parseDate, summarize, windowFor, withQuarantine } from "./data";
+import type { BloodType, DemoData, TypeData } from "./types";
+import { BLOOD_TYPES } from "./types";
 
 const day = (date: string, stock: number | null, usage: number, donations: number, est = false,
   quarantine: number | null = null, quarantineEst = false) => ({
@@ -130,5 +131,33 @@ describe("aggregateBookingHistory per status (TEAM 2026-11-16)", () => {
     ], "week");
     expect(out[0]!.byStatus).toEqual({ Ombooket: 10, Aflyst: 3, "Sent aflyst": 2, Udeblevet: 1 });
     expect(out[0]!.estimated).toBe(true);
+  });
+});
+
+describe("bookingHistoryFor (bookings per blood type)", () => {
+  const day = (date: string, booked: number, cancelled = 0) =>
+    ({ date, booked, bookedEst: false, cancelled, cancelledEst: false, byStatus: { Aflyst: cancelled }, byStatusEst: {} });
+  const byType = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, [] as ReturnType<typeof day>[]])) as Record<BloodType, ReturnType<typeof day>[]>;
+  byType["O-"] = [day("2026-01-05", 10, 2), day("2026-01-06", 4)];
+  byType["A+"] = [day("2026-01-05", 7, 1)];
+  const data = { bookingsHistory: [day("2026-01-05", 99)], bookingsByType: byType } as unknown as DemoData;
+  it("all types selected: the Booking.csv totals", () => {
+    expect(bookingHistoryFor(data, new Set(BLOOD_TYPES))).toBe(data.bookingsHistory);
+  });
+  it("some types: their rows summed per day", () => {
+    const r = bookingHistoryFor(data, new Set<BloodType>(["O-", "A+"]));
+    expect(r.map((d) => [d.date, d.booked, d.cancelled, d.byStatus.Aflyst])).toEqual([["2026-01-05", 17, 3, 3], ["2026-01-06", 4, 0, 0]]);
+  });
+});
+
+describe("aggregateFlowForecast", () => {
+  it("sums used / donated ahead (and their bands) per week", () => {
+    const p = (date: string, u: number, d: number) =>
+      ({ date, usage: u, usageLo: u - 1, usageHi: u + 1, donations: d, donationsLo: d - 2, donationsHi: d + 2 });
+    const t = { desired: 1, recorded: [], forecast: [], forecastWithQuarantine: [],
+      flowForecast: [p("2026-10-01", 10, 20), p("2026-10-02", 5, 0), p("2026-10-05", 7, 9)] } as TypeData;
+    const w = aggregateFlowForecast(t, "week");
+    expect(w.map((x) => [x.start.toISOString().slice(0, 10), x.usage, x.usageHi, x.donations, x.donationsLo]))
+      .toEqual([["2026-09-28", 15, 17, 20, 16], ["2026-10-05", 7, 8, 9, 7]]);
   });
 });

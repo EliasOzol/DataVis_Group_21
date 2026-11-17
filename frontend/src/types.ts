@@ -49,6 +49,21 @@ export interface TypeData {
   forecastWithQuarantine: ForecastPoint[];
   /** measured accuracy of the forecast on past data, per days ahead (Backend/forecast_backtest.py) */
   forecastAccuracy?: ForecastAccuracy[];
+  /** used / donated ahead per day (demo_data.flow_forecast): usage by weekday, donations from real bookings */
+  flowForecast?: FlowForecastPoint[];
+}
+
+export interface FlowForecastPoint {
+  date: string;
+  usage: number; usageLo: number; usageHi: number;
+  donations: number; donationsLo: number; donationsHi: number;
+}
+
+/** used / donated ahead, summed over one period */
+export interface FlowForecastPeriod {
+  start: Date;
+  usage: number; usageLo: number; usageHi: number;
+  donations: number; donationsLo: number; donationsHi: number;
 }
 
 export interface BookingDemo {
@@ -82,6 +97,28 @@ export interface DemoData {
   types: Record<BloodType, TypeData>;
   bookingsDemo: BookingDemo[];
   bookingsHistory: BookingHistoryDay[];
+  /** the same history per donor blood type ("Bookingdata med blodtype.csv"; unknown type left out) */
+  bookingsByType?: Record<BloodType, BookingHistoryDay[]>;
+  /** sketch projection for the "Future need" dropdown (demo_data.future_need) */
+  futureNeed?: FutureNeed;
+}
+
+export interface FutureNeedType {
+  now: number;
+  /** projected stock on `FutureNeed.to` */
+  projected: number;
+  desired: number;
+  /** 25th percentile of the stock over the last 12 months */
+  usualLow: number | null;
+  usuallyBelow: boolean;
+  /** % of all booked donors over the last 8 weeks */
+  donorShare: number;
+}
+
+export interface FutureNeed {
+  /** last day whose bookings look complete (projection end) */
+  to: string;
+  types: Partial<Record<BloodType, FutureNeedType>>;
 }
 
 export interface BookingHistoryPeriod {
