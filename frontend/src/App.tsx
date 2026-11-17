@@ -15,7 +15,6 @@ import { SelectionNumbers, type Selection } from "./components/SelectionNumbers"
 import { ExploreView } from "./components/ExploreView";
 import { ExploreNumbers } from "./components/ExploreNumbers";
 import type { FocusInfo } from "./components/CycleChart";
-import type { Cycle } from "./cycles";
 import { allocatePeriods, btColor, compatRadarValues, forecastPeriods, TEXTURED, type CompatMode } from "./compatibility";
 import type { BloodType, DemoData, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
@@ -58,8 +57,6 @@ export function App({ data }: { data: DemoData }) {
   const [view, setView] = useState<"type" | "compat" | "explore">("type");
   /** Explore view (4.6.3 / 4.6.4): the Period buttons pick the circle (Day = weekdays,
    *  Week = 52 weeks, Month = 12 months); the Season button switches to the four seasons [TEAM, 2026-11-13] */
-  const [exploreSeason, setExploreSeason] = useState(false);
-  const cycle: Cycle = exploreSeason ? "season" : ({ day: "week", week: "weeks", month: "year" } as const)[granularity];
   /** Explore opens with the typical overlay on, for now [TEAM, 2026-11-16, 4.6.23] */
   const [showTypical, setShowTypical] = useState(true);
   /** Explore: values of the hovered / clicked circle position, shown in the Numbers card */
@@ -435,15 +432,11 @@ export function App({ data }: { data: DemoData }) {
             <span className="label">Period</span>
             <div className="seg">
               {(["day", "week", "month"] as const).map((g) => (
-                <button key={g} aria-pressed={granularity === g && !(view === "explore" && exploreSeason)}
-                  onClick={() => { setGranularity(g); setSelection(null); setHover(null); setExploreSeason(false); }}>
+                <button key={g} aria-pressed={granularity === g}
+                  onClick={() => { setGranularity(g); setSelection(null); setHover(null); }}>
                   {g[0]!.toUpperCase() + g.slice(1)}
                 </button>
               ))}
-              {view === "explore" && (
-                <button aria-pressed={exploreSeason} onClick={() => setExploreSeason(true)}
-                  title="Circle = the four seasons (Winter, Spring, Summer, Autumn), one line per year">Season</button>
-              )}
             </div>
           </div>
         </div>
@@ -494,7 +487,7 @@ export function App({ data }: { data: DemoData }) {
                 <YearSlider start={start} end={end} value={range}
                   onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
               </div>
-              <ExploreView data={data} bookingHistory={bookingHist} inclQuarantine={inclQuarantine} cycle={cycle} types={shownTypes}
+              <ExploreView data={data} bookingHistory={bookingHist} inclQuarantine={inclQuarantine} types={shownTypes}
                 showTypical={showTypical} range={range} onNumbers={setExploreInfo} />
             </>
           ) : (<>

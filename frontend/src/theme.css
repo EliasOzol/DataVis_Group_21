@@ -273,6 +273,30 @@ dl.summary dd { margin: 0; color: var(--ink); }
 .cyclechart .rowhead { align-items: center; }
 .cycleplot { position: relative; user-select: none; }
 .seg.small button { padding: 2px 8px; font-size: 12px; }
+/* Explore week rhythm / calendar (branch explore-tryouts, TEAM 2026-11-17) */
+.explore-weekly { display: grid; gap: 12px; }
+.explore-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.explore-head h2 { margin: 0; }
+.explore-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.explore-weekly .card svg { display: block; overflow: visible; }
+.explore-weekly .card { position: relative; }
+.read { font-size: 12px; color: var(--ink-2); background: var(--hover); border-radius: 6px; padding: 6px 8px; margin: 6px 0 0; }
+.read b { color: var(--ink); }
+/* explanation behind an "i" in the card's top-right corner (TEAM, 2026-11-17) */
+.info { position: absolute; top: 8px; right: 10px; z-index: 4; }
+.info-btn {
+  width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface);
+  color: var(--ink-2); font: italic 600 12px/18px Georgia, serif; cursor: help; padding: 0;
+}
+.info-btn:hover, .info-btn[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.info-pop {
+  position: absolute; top: 26px; right: 0; width: min(320px, 80vw); background: var(--surface); color: var(--ink-2);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  padding: 8px 10px; font-size: 12px; line-height: 1.45;
+}
+.info-pop b { color: var(--ink); display: block; margin-bottom: 3px; }
+.info-pop p { margin: 0; }
+.explore-weekly .card h3 { padding-right: 28px; }
 .tip .tip-row { display: flex; align-items: center; gap: 5px; }
 .tip .muted, .cyclechart .muted { color: var(--muted); }
 select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px;

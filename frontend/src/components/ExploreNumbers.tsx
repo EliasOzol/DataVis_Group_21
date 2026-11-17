@@ -10,14 +10,14 @@ export function ExploreNumbers({ info }: { info: FocusInfo | null }) {
     return (
       <div className="card">
         <h2>Numbers</h2>
-        <p className="sub" style={{ margin: 0 }}>Hover a circle to see every value at that point; click it to enlarge, then click a point to pin it.</p>
+        <p className="sub" style={{ margin: 0 }}>Hover a weekday in the week rhythm charts to see every week's value on that day.</p>
       </div>
     );
   }
   return (
     <div className="card">
       <h2>Numbers: {info.chart} · {info.position}{info.pinned ? " (pinned)" : ""} <span className="help" tabIndex={0}
-        title={'Every line of the circle at this point, newest first.\n~ = includes an estimated "<5" value.'}>?</span></h2>
+        title={'Every week on this weekday, newest first.\n~ = includes an estimated "<5" value.'}>?</span></h2>
       <div className="tablewrap">
         <table className="nums">
           <thead>
