@@ -1,26 +1,30 @@
 /**
  * "Future need" dropdown under Numbers [TEAM, 2026-11-17; from docs/sketches/overview-sketches.html].
- * Per blood type: stock now -> projected stock on the last day whose bookings are complete,
- * from the real bookings per blood type (demo_data.future_need, SKETCH numbers). The signal text
- * sits under each bar (the sketch's table was too wide for the side column).
+ * Per blood type: stock now -> the end of the same 14-day stock forecast the charts show
+ * (TEAM, 2026-11-18; was a separate 40-day projection). The signal text sits under each bar
+ * (the sketch's table was too wide for the side column).
  * The bars have no axis, so hovering a bar shows the value at the pointer (snaps to the bar end and
  * the desired mark), with a thin line where you are (TEAM, 2026-11-17).
  */
 import { utcFormat } from "d3";
 import { useState } from "react";
 import { parseDate } from "../data";
-import { BLOOD_TYPES, type FutureNeed as Need, type FutureNeedType } from "../types";
+import { BLOOD_TYPES, type BloodType, type FutureNeed as Need, type FutureNeedType } from "../types";
 
 const DAY = utcFormat("%d %b");
 
-function signal(t: FutureNeedType): { text: string; tone: "need" | "ok" | "dim" } {
+/** small types: the forecast is no better than "stock stays as today" for them (forecast backtest,
+ *  docs/FORECASTS.md 2), so a drop is shown in grey, not as a warning [TEAM, 2026-11-18] */
+const SMALL: ReadonlySet<BloodType> = new Set(["B-", "AB+", "AB-"]);
+
+function signal(bt: BloodType, t: FutureNeedType): { text: string; tone: "need" | "ok" | "dim" } {
   const pct = Math.round((100 * t.projected) / t.desired);
   const drop = t.projected < t.now * 0.85;
-  if (drop && t.usualLow !== null && t.projected < t.usualLow) {
-    return { text: `▼ need donors · ~${Math.round(Math.min(t.desired, t.now) - t.projected)} short`, tone: "need" };
-  }
-  // short texts (TEAM, 2026-11-17); % = projected as % of desired; ▽ = usually below, as in the overview
-  if (drop) return { text: `▼ heading down · ${pct} %`, tone: "need" };
+  const warn = SMALL.has(bt) ? "dim" : "need";
+  // soft wording (TEAM, 2026-11-18): a forecast, not a count of missing donors
+  if (drop && t.usualLow !== null && t.projected < t.usualLow) return { text: `▼ may run low · ${pct} %`, tone: warn };
+  // % = forecast as % of desired; ▽ = usually below, as in the overview
+  if (drop) return { text: `▼ heading down · ${pct} %`, tone: warn };
   if (pct >= 100) return { text: `▲ fine · ${pct} %`, tone: "ok" };
   return { text: t.usuallyBelow ? `▽ steady · ${pct} %` : `steady · ${pct} %`, tone: "dim" };
 }
@@ -34,20 +38,20 @@ export function FutureNeed({ need }: { need: Need }) {
   const [hover, setHover] = useState<{ bt: (typeof BLOOD_TYPES)[number]; frac: number; x: number; y: number; text: string } | null>(null);
   return (
     <div className="future-need">
-      <p className="sub">Stock now → on {DAY(to)}, from the real bookings per blood type. Rough sketch numbers.</p>
+      <p className="sub">Stock now → forecast on {DAY(to)}, the same forecast as in the charts.</p>
       {BLOOD_TYPES.map((bt) => {
         const t = need.types[bt];
         if (!t) return null;
         const m = Math.max(t.now, t.projected, t.desired) * 1.15;
         const w = (v: number) => `${((100 * v) / m).toFixed(1)}%`;
-        const s = signal(t);
+        const s = signal(bt, t);
         const pct = (v: number) => `${Math.round((100 * v) / t.desired)} % of desired`;
         const readout = (e: React.PointerEvent<HTMLDivElement>) => {
           const box = e.currentTarget.getBoundingClientRect();
           const frac = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
           const near = (v: number) => Math.abs(frac * box.width - (v / m) * box.width) <= SNAP_PX;
           // near a mark: name it with its exact value; elsewhere: the value at the pointer
-          const text = near(t.projected) ? `on ${DAY(to)}: ~${t.projected} · ${pct(t.projected)}`
+          const text = near(t.projected) ? `on ${DAY(to)}: ~${t.projected} (${t.lo}–${t.hi}) · ${pct(t.projected)}`
             : near(t.desired) ? `desired: ${t.desired}`
             : `${Math.round(frac * m)} units · ${pct(frac * m)}`;
           setHover({ bt, frac, x: e.clientX, y: e.clientY, text });

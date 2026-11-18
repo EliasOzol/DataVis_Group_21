@@ -99,25 +99,26 @@ export interface DemoData {
   bookingsHistory: BookingHistoryDay[];
   /** the same history per donor blood type ("Bookingdata med blodtype.csv"; unknown type left out) */
   bookingsByType?: Record<BloodType, BookingHistoryDay[]>;
-  /** sketch projection for the "Future need" dropdown (demo_data.future_need) */
-  futureNeed?: FutureNeed;
 }
 
+/** "Future need" dropdown, built in App.tsx from each type's stock forecast [TEAM, 2026-11-18] */
 export interface FutureNeedType {
   now: number;
-  /** projected stock on `FutureNeed.to` */
+  /** forecast stock on `FutureNeed.to` (the forecast's middle value), and its ~80 % band */
   projected: number;
+  lo: number;
+  hi: number;
   desired: number;
   /** 25th percentile of the stock over the last 12 months */
   usualLow: number | null;
   usuallyBelow: boolean;
-  /** % of all booked donors over the last 8 weeks */
-  donorShare: number;
 }
 
 export interface FutureNeed {
-  /** last day whose bookings look complete (projection end) */
+  /** last forecast day */
   to: string;
+  /** days ahead */
+  days: number;
   types: Partial<Record<BloodType, FutureNeedType>>;
 }
 

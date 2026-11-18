@@ -19,7 +19,7 @@ Code locations are relative to the repo root. The backend writes everything to
 | 3 | Used / donated ahead | Blurred bars after the data date, per blood type | Usage: last 8 weeks + same time other years; **real bookings per blood type** | Usage tested | Shape of the coming week |
 | 4 | Compatibility forecast | Blurred stacked layers, Compatibility page | Stock forecast (2) split with the compatibility rule | No (inherits 2) | Same as 2, rough |
 | 5 | Future bookings (demo) | Blurred bars, Bookings chart | **Synthetic**, sized from past bookings | No | Layout only |
-| 6 | Future need | Dropdown under Numbers | Real bookings per type, usage, losses (last 8 weeks) | Yes, backtest: weak at 40 days | A prompt to look closer |
+| 6 | Future need | Dropdown under Numbers | End of the stock forecast (2), 14 days ahead | Via 2 (signal not tested) | A prompt to look closer |
 | 7 | "Usually below" | Overview: hollow ▼ | Share of days below desired, last 12 months | Rule, not a forecast | – |
 | 8 | Hidden "<5" values | Everywhere, marked ~ | Seeded random 0–4 | – | – |
 
@@ -196,31 +196,41 @@ only some blood types selected, the numbers are scaled by those types' share of 
 
 ## 6. Future need (dropdown under Numbers)
 
-**Shows:** per blood type a bar from **stock now** to the **projected stock on 9 Nov 2026** (the last
-day with complete bookings), with the desired mark, and a signal text under the bar.
+**Shows:** title "In 2 weeks: do we need more donors?". Per blood type a bar from **stock now** to the
+**stock forecast on the last forecast day** (14 days after the data date, now 14 Oct 2026), with the
+desired mark, and a signal text under the bar. Hovering the bar end gives the forecast with its band.
 
-**How it works** (`Backend/demo_data.py → future_need`), day by day from the data date to 9 Nov:
+**How it works** (`frontend/src/App.tsx → futureNeed`, since 2026-11-18 `[TEAM]`): it takes the **last
+point of the stock forecast (2)**, the same one the charts and the overview show, and follows the
+"Include quarantine" checkbox. So hovering the last forecast day in the overview gives the same number
+as the panel; the two can't disagree any more.
 
-```
-stock(next day) = stock
-                + donations per booking × real bookings of that type the day before   (blood is released ~1 day after drawing)
-                − average usage for that weekday
-                + the usual unexplained daily change (losses)
-```
+Before 2026-11-18 the panel had its own projection (bookings × donations per booking − usage − losses,
+last 8 weeks) running 40 days ahead to 9 Nov. Its backtest (below) showed it was worse than "stock
+stays as today" from 4 weeks on, and it said e.g. "A+ need donors" while the overview was fine. That
+code is kept only for the backtest (`Backend/demo_data.py → future_need`, `project_stock`).
 
-All three rates come from the last 8 weeks.
-
-**Signal rules** (`frontend/src/components/FutureNeed.tsx`). x % = projected stock as % of desired; ▽ = a "usually below" type (7); the type's share of donors is in the row's hover text:
+**Signal rules** (`frontend/src/components/FutureNeed.tsx`). x % = forecast as % of desired; ▽ = a "usually below" type (7):
 
 | Signal | When |
 |---|---|
-| ▼ need donors · ~N short | projected < 85 % of today **and** below the type's usual low (25th percentile of the last 12 months). N = lower of (desired, today) − projected |
-| ▼ heading down · x % | projected < 85 % of today |
-| ▲ fine · x % | projected ≥ desired |
+| ▼ may run low · x % | forecast < 85 % of today **and** below the type's usual low (25th percentile of the last 12 months) |
+| ▼ heading down · x % | forecast < 85 % of today |
+| ▲ fine · x % | forecast ≥ desired |
 | ▽ steady · x % | otherwise, for "usually below" types (7) |
 | steady · x % | otherwise |
 
-**How good it is** (`Backend/future_need_backtest.py`, 2026-11-17): the projection was re-made at
+For the small types (B−, AB+, AB−) the two ▼ signals are grey, not orange: for them the stock forecast is
+no better than "stays as today" (2). The old "~N short" count is gone: a forecast is not a number of
+donors to call.
+
+**Today (data date 30 Sep):** every type is "fine" or "steady"; nothing heading down.
+
+**How good it is:** the number is the stock forecast, so its error is the 14-day row of the table in 2
+(13.4 % of desired, band right about 80 % of the time). The signal rules on top of it are **not
+backtested yet**.
+
+**Old projection, backtest** (`Backend/future_need_backtest.py`, 2026-11-17): the projection was re-made at
 128 past dates (every week, Mar 2024 – Sep 2026, all 8 types, 3,856 projections) from the data up to
 that date only, and compared with the real stock 7, 14, 28 and 40 days later. It was given the bookings
 as they finally ended up, which the app doesn't know in advance, so these results are **the best case**.
@@ -253,8 +263,6 @@ the stock really fell more than 15 %.
 - Best at **14 days**; at 40 days (what the app shows now) it's the weakest.
 - Small types (B−, AB+, AB−) do worst: the most false alarms, because their numbers are small and many
   are "<5" estimates. O+ and A− do best.
-
-Suggested `[OPEN]`: shorten the panel to 14 days ahead, and give the small types a softer signal or none.
 
 **How to use it:** as a prompt: "this type may be heading down, look at its chart and its bookings".
 Not as a number of donors to call.
@@ -318,8 +326,7 @@ file (59 % of rows). Numbers for those types are rough.
 1. Make the stock line use the used/donated bars, so they can't disagree (2, 3). (The drift is gone:
    the stock forecast now learns from earlier years.)
 2. Replace the synthetic future bookings with the real ones; fix the double-counted cancellations (5).
-3. Shorten the Future need horizon to about 14 days, where its backtest is best; soften the signal
-   for the small types (6).
+3. Backtest the Future need signal on the stock forecast (6), as was done for the old projection.
 4. Use free slots ("ledig") as the booking signal, as the client suggests (1.3).
 5. Ask the client: what happens to the 2–5 % that disappears; did O+'s target change in late 2024; what
    the second column of `ønsket_lager.csv` means.

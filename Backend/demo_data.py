@@ -290,7 +290,7 @@ def project_stock(stock: pd.Series, don: pd.Series, use: pd.Series, booked: pd.S
 
 
 def need_signal(now: float, projected: float, desired: float, usual_low: float | None, usually_below: bool) -> str:
-    """The Future need signal (same rules as frontend/src/components/FutureNeed.tsx)."""
+    """The OLD Future need signal (backtest only; the panel now uses the stock forecast, FutureNeed.tsx)."""
     drop = projected < now * NEED_DROP
     if drop and usual_low is not None and projected < usual_low:
         return "need"
@@ -302,7 +302,8 @@ def need_signal(now: float, projected: float, desired: float, usual_low: float |
 
 
 def future_need(rec: pd.DataFrame, as_of: pd.Timestamp, desired: dict[str, int]) -> dict[str, object]:
-    """SKETCH projection for the "Future need" panel [TEAM, 2026-11-17].
+    """OLD 40-day projection for the "Future need" panel [TEAM, 2026-11-17]. No longer in the JSON
+    (2026-11-18: the panel uses the end of the 14-day stock forecast); kept for future_need_backtest.py.
 
     From the data date to the last day whose bookings look complete (the last day with
     a no-show in Booking.csv; later days are not filled in yet), per blood type:
@@ -446,7 +447,6 @@ def build(seed: int = RANDOM_SEED) -> dict[str, object]:
         "bookingsHistory": bookings_history(as_of, np.random.default_rng(seed + 2)),
         "bookingsByType": bookings_history_by_type(as_of, np.random.default_rng(seed + 4)),
         "bookingsDemo": demo_bookings(as_of, np.random.default_rng(seed + 1)),
-        "futureNeed": future_need(rec, as_of, desired),
     }
 
 

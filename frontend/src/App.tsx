@@ -1,4 +1,4 @@
-import { utcDay, utcFormat } from "d3";
+import { quantile, utcDay, utcFormat } from "d3";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   aggregateBookingHistory, aggregateBookings, aggregateFlowForecast, aggregateForecast, aggregateType, bookedShare, bookingHistoryFor, dataStart, parseDate,
@@ -16,7 +16,7 @@ import { ExploreView } from "./components/ExploreView";
 import { ExploreNumbers } from "./components/ExploreNumbers";
 import type { FocusInfo } from "./components/CycleChart";
 import { allocatePeriods, btColor, compatRadarValues, forecastPeriods, TEXTURED, type CompatMode } from "./compatibility";
-import type { BloodType, DemoData, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "./types";
+import type { BloodType, DemoData, ForecastPeriod, FutureNeed as FutureNeedData, Granularity, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
@@ -116,6 +116,29 @@ export function App({ data }: { data: DemoData }) {
       return days.length > 0 && days.filter((d) => d.v < data.types[bt].desired).length / days.length >= 0.9;
     }));
   }, [dailyStock, asOf, data]);
+  /** Future need [TEAM, 2026-11-18]: stock now -> the END of the same 14-day stock forecast the charts and
+   *  the overview show (free, or free + quarantine), so the panel can't disagree with them. Replaces the
+   *  separate 40-day projection (demo_data.future_need; backtest: weak at 40 days, docs/FORECASTS.md 6). */
+  const futureNeed = useMemo((): FutureNeedData | null => {
+    const to = utcDay.offset(asOf, 1).getTime();
+    const from = utcDay.offset(asOf, -364).getTime();
+    let end: string | null = null;
+    const types: FutureNeedData["types"] = {};
+    for (const bt of BLOOD_TYPES) {
+      const td = inclQuarantine ? withQuarantine(data.types[bt]) : data.types[bt];
+      const last = td.forecast.at(-1);
+      const now = dailyStock[bt].filter((d) => d.t < to).at(-1);
+      if (!last || !now) continue;
+      end = last.date;
+      const year = dailyStock[bt].filter((d) => d.t >= from && d.t < to && d.v > 0).map((d) => d.v);
+      const low = quantile(year, 0.25);
+      types[bt] = {
+        now: Math.round(now.v), projected: Math.round(last.mid), lo: Math.round(last.lo), hi: Math.round(last.hi),
+        desired: td.desired, usualLow: low === undefined ? null : Math.round(low), usuallyBelow: usuallyBelow.has(bt),
+      };
+    }
+    return end ? { to: end, days: data.types[BLOOD_TYPES[0]].forecast.length, types } : null;
+  }, [data, inclQuarantine, dailyStock, asOf, usuallyBelow]);
   // Layer order bottom → top = the one blood-type order O-, O+, A-, A+, B-, B+, AB-, AB+
   // [TEAM, 2026-11-16; replaces the stability order of SPEC 4.5]. Colour check passes for it (5.1).
   const order = BLOOD_TYPES;
@@ -472,10 +495,10 @@ export function App({ data }: { data: DemoData }) {
             </div>
           </details>
           {/* Future need as a second dropdown under Numbers, closed at the start [TEAM, 2026-11-17] */}
-          {data.futureNeed && (
+          {futureNeed && (
             <details className="numbers-dd card">
-              <summary>Future need: do we need more donors?</summary>
-              <div className="numbers-body"><FutureNeed need={data.futureNeed} /></div>
+              <summary>In {futureNeed.days % 7 === 0 ? `${futureNeed.days / 7} weeks` : `${futureNeed.days} days`}: do we need more donors?</summary>
+              <div className="numbers-body"><FutureNeed need={futureNeed} /></div>
             </details>
           )}
         </aside>
