@@ -25,6 +25,9 @@ STOCK_PATH = RAW_DIR / "lager_status_fuldblod.csv"
 BOOKING_PATH = RAW_DIR / "Booking.csv"
 # same bookings split by donor blood type [CLIENT, 2026-11-17]; free slots ("ledig") have no type
 BOOKING_TYPE_PATH = RAW_DIR / "Bookingdata med blodtype.csv"
+# bookings per time slot (5 minutes), all blood types, 2026 [CLIENT, 2026-11-23]
+BOOKING_SLOT_PATH = RAW_DIR / "Data booking_tid.csv"
+SLOT_MINUTES = 30  # the Bookings view groups the 5-minute slots into half hours
 BOOKING_TYPE_CODES = {"O_NEG": "O-", "O_POS": "O+", "A_NEG": "A-", "A_POS": "A+",
                       "B_NEG": "B-", "B_POS": "B+", "AB_NEG": "AB-", "AB_POS": "AB+"}
 OUTPUT_PATH = BASE_DIR.parent / "frontend" / "public" / "demo-data.json"
@@ -228,6 +231,46 @@ def _history_rows(df: pd.DataFrame, rng: np.random.Generator) -> list[dict[str, 
             "cancelledEst": any(e for _, e in parts.values()),
             "byStatus": {s: int(v) for s, (v, _) in shown.items()},
             "byStatusEst": {s: bool(e) for s, (_, e) in shown.items()},
+        })
+    return rows
+
+
+def booking_slots(as_of: pd.Timestamp, rng: np.random.Generator,
+                  path: Path = BOOKING_SLOT_PATH) -> list[dict[str, object]]:
+    """Bookings per day and half hour, up to `as_of` (later days are not filled in yet).
+
+    From "Data booking_tid.csv" (5-minute slots, all blood types). One row per day:
+    {"date", "s": [[minute of day the half hour starts, booked, free, cancelled, offered], ...]}.
+    booked = "booket", free = "ledig", cancelled = DEMO_CANCEL_STATUSES (as the bookings chart).
+    offered = 5-minute slot times in the half hour with any booked or free place, so the heatmap
+    can show numbers per slot offered (V1a / B4 sketch, docs/sketches/slot-heatmap-v1-colours.html).
+    "<5" -> seeded random 0-4 (SPEC 3); the file has none today, so no estimate flag is kept.
+    """
+    df = pd.read_csv(path, sep=";", encoding="utf-8-sig", dtype=str)
+    df.columns = ["date", "datetime", "status", "n"]
+    df["date"] = pd.to_datetime(df["date"], format="%d-%m-%Y")
+    df = df[df["date"] <= as_of]
+    t = pd.to_datetime(df["datetime"], format="%d-%m-%Y %H:%M")
+    df["slot5"] = t.dt.hour * 60 + t.dt.minute
+    df["v"] = [parse_count(v, rng)[0] or 0 for v in df["n"]]
+    df["kind"] = df["status"].map(
+        lambda st: "booked" if st == "booket" else "free" if st == "ledig"
+        else "cancelled" if st in DEMO_CANCEL_STATUSES else None)
+    df = df[df["kind"].notna()]
+    five = df.pivot_table(index=["date", "slot5"], columns="kind", values="v", aggfunc="sum", fill_value=0)
+    for k in ("booked", "free", "cancelled"):
+        if k not in five:
+            five[k] = 0
+    five["offered"] = ((five["booked"] + five["free"]) > 0).astype(int)
+    five = five.reset_index()
+    five["slot"] = five["slot5"] // SLOT_MINUTES * SLOT_MINUTES
+    wide = five.groupby(["date", "slot"])[["booked", "free", "cancelled", "offered"]].sum()
+    rows: list[dict[str, object]] = []
+    for day, g in wide.groupby(level="date"):
+        rows.append({
+            "date": pd.Timestamp(day).strftime("%Y-%m-%d"),
+            "s": [[int(slot), int(r["booked"]), int(r["free"]), int(r["cancelled"]), int(r["offered"])]
+                  for (_, slot), r in g.iterrows()],
         })
     return rows
 
@@ -447,6 +490,8 @@ def build(seed: int = RANDOM_SEED) -> dict[str, object]:
         "bookingsHistory": bookings_history(as_of, np.random.default_rng(seed + 2)),
         "bookingsByType": bookings_history_by_type(as_of, np.random.default_rng(seed + 4)),
         "bookingsDemo": demo_bookings(as_of, np.random.default_rng(seed + 1)),
+        # per day and half hour, for the Bookings view heatmap [TEAM, 2026-11-23]
+        "bookingSlots": booking_slots(as_of, np.random.default_rng(seed + 5)),
     }
 
 

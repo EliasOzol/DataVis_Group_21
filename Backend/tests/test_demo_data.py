@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
-from demo_data import bookings_history, stock_baseline  # noqa: E402
+from demo_data import booking_slots, bookings_history, stock_baseline  # noqa: E402
 
 SAMPLE_BOOKINGS = (
     "﻿Dato - bookingtid;Bookingstatus;Donor bookinger ProSang, antal\r\n"
@@ -125,3 +125,24 @@ def test_seasonal_forecast_has_no_future_leak_and_skips_zero_days() -> None:
     origin = pd.Timestamp("2025-02-01")
     assert seasonal_forecast(s, origin) == seasonal_forecast(s[s.index <= origin], origin)
     assert all(np.isfinite(p.mid) and p.mid > 0 for p in seasonal_forecast(s, origin))
+
+
+SAMPLE_SLOTS = chr(0xFEFF) + "".join(line + chr(13) + chr(10) for line in [
+    "Dato - bookingtid;Datotid - bookingtid;Bookingstatus;Donor bookinger ProSang, antal",
+    "01-10-2026;01-10-2026 07:40;booket;5",
+    "01-10-2026;01-10-2026 07:55;ledig;2",
+    "01-10-2026;01-10-2026 08:00;booket;6",
+    "01-10-2026;01-10-2026 08:05;Aflyst;1",
+    "01-10-2026;01-10-2026 08:10;Ombooket;9",
+    "02-10-2026;02-10-2026 08:00;booket;4",
+])
+
+
+def test_booking_slots_groups_half_hours_and_stops_at_as_of(tmp_path: Path) -> None:
+    f = tmp_path / "Data booking_tid.csv"
+    f.write_bytes(SAMPLE_SLOTS.encode("utf-8"))
+    rows = booking_slots(pd.Timestamp("2026-10-01"), np.random.default_rng(0), f)
+    assert [r["date"] for r in rows] == ["2026-10-01"]
+    # 07:30 half hour: 5 booked + 2 free, 2 slot times offered; 08:00: 6 booked, 1 cancelled,
+    # Ombooket not counted, 1 slot time offered (08:05 had only a cancellation)
+    assert rows[0]["s"] == [[450, 5, 2, 0, 2], [480, 6, 0, 1, 1]]

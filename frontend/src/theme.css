@@ -1,8 +1,7 @@
 /* Placeholder theme (SPEC V7): one file, colour-blind-safe, light + dark.
-   No red-vs-green (V6). Usage/donations = orange/blue, the standard CVD-safe pair
-   (validator: CVD dE 24.7 light / 26.8 dark). Stock = dark neutral line (like DMI's
-   temperature line); desired = lighter grey, dashed. Booked/cancelled = violet/pink
-   (validated separately, own chart). */
+   No red-vs-green (V6). Usage/donations = orange/teal, bookings = one red-brown scale
+   (team colours, 2026-11-18). Stock = dark neutral line (like DMI's temperature line);
+   desired = lighter grey, dashed. */
 :root {
   color-scheme: light;
   --page: #f9f9f7;
@@ -14,20 +13,21 @@
   --axis: #c3c2b7;
   --border: rgba(11, 11, 11, 0.1);
   --stock: #24231f;
-  /* usage / donations bars: not blood-type colours [TEAM, 2026-11-16]; purple / teal pair,
-     CVD dE >= 46 (deuteranopia), normal 90 */
-  --usage: #6a3d9a;
-  --donations: #239486;
-  /* bookings: booked = neutral grey; statuses on top = one orange scale, light → dark
-     (rebooked → no-show), touching pairs CVD dE >= 17 [TEAM, 2026-11-16] */
-  --booked: #77756f;
-  --st-rebooked: #fdbe85;
-  --st-cancelled: #fd8d3c;
-  --st-late: #d94801;
-  --st-noshow: #8c2d04;
+  /* usage / donations bars: not blood-type colours; team colours [TEAM, 2026-11-18]
+     (were purple / teal). Same values in dark mode. */
+  --usage: #b45309;
+  --donations: #007f73;
+  /* bookings [TEAM, 2026-11-18]: one teal scale getting lighter upwards: attended (darkest, the
+     same teal as donated), rebooked, cancelled, cancelled late, no-show (lightest). Same in dark mode. */
+  --booked: #007f73;
+  --st-rebooked: #429d90;
+  --st-cancelled: #6cbbaf;
+  --st-late: #94dace;
+  --st-noshow: #bbfaef;
   --cancelled: #e87ba4;
   --desired: #898781;
   --avg: #7a7974; /* average stock line: thin, solid, muted (4.6.5) */
+  --panel: rgba(11, 11, 11, 0.035); /* faint panel behind each part of a split chart (4.7.3, A3) */
   --below: #b84d16; /* below desired: orange (4.6.24), always with ▼ icon + text (V6) */
   --hover: rgba(11, 11, 11, 0.06);
   --brush: rgba(42, 120, 214, 0.12);
@@ -60,6 +60,11 @@
   /* Explore "typical" overlay: orange, the CVD-safe partner of the blue year / week lines */
   --typical: #eb6834;
   --typical-band: rgba(235, 104, 52, 0.18); /* middle 50 % of days: flat, not blurred (V5) */
+  /* overview: usual range of each type (middle 50 % of the last 12 months), from the Option A sketch */
+  --usual: rgba(42, 120, 214, 0.16);
+  /* Bookings view, free places in the slot heatmap: violet (B4 of slot-heatmap-v1-colours.html),
+     apart from the booked teal (CVD dE 13.9) and the orange of "used" [user, 2026-11-24] */
+  --free-slot: #6a3d9a;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -73,12 +78,10 @@
     --axis: #383835;
     --border: rgba(255, 255, 255, 0.1);
     --stock: #f0efec;
-    --usage: #9b72cf;
-    --donations: #2fb3a3;
-    --booked: #9a988f;
     --cancelled: #d55181;
     --desired: #898781;
     --avg: #a5a49b;
+    --panel: rgba(255, 255, 255, 0.04);
     --hover: rgba(255, 255, 255, 0.07);
     --brush: rgba(57, 135, 229, 0.18);
     --demo-bg: #3a2e10;
@@ -94,6 +97,8 @@
     --yr-3: #3060d0;
     --typical: #d95926;
     --typical-band: rgba(217, 89, 38, 0.25);
+    --usual: rgba(90, 160, 236, 0.2);
+    --free-slot: #a98bd8;
   }
 }
 
@@ -119,7 +124,14 @@ header.bar h1 { font-size: 22px; margin: 0; font-weight: 700; } /* bigger title 
 /* 1fr | auto | 1fr: the centre column (View / Period) sits in the middle of the page on every
    page, whatever the side columns hold, so switching pages does not move it */
 /* left = title + blood types (one line) · centre = Reset view etc. · right = date, View, Period [TEAM, 2026-11-16] */
-header.bar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+header.bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; }
+/* centre: box with the question the current view answers [user, 2026-11-24] */
+header.bar .view-q {
+  justify-self: center; align-self: center; gap: 2px; max-width: 420px; text-align: center;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--page); padding: 6px 12px;
+}
+header.bar .view-q-label { font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
+header.bar .view-q-text { font-size: 13px; color: var(--ink); }
 header.bar .hright { justify-self: end; }
 header.bar .hcol { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 header.bar .hcenter { align-items: center; align-self: end; }
@@ -361,6 +373,9 @@ select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px soli
 /* jump target from the radar: clear the sticky header, flash briefly */
 .report { scroll-margin-top: calc(var(--header-h, 88px) + 190px); transition: box-shadow 0.3s; }
 .report.flash { box-shadow: 0 0 0 3px var(--donations); }
+/* split chart (4.7.3, A3): the blood-type line sits as far above the stock panel as the two panels
+   are apart (12 px): 10 px here + the panel's 2 px from the top of the svg (TypeRow SPLIT) */
+.report > .rowhead { margin-bottom: 10px; }
 
 /* slider + legend: stay at the top, then follow the page under the header */
 .sticky-stack {
@@ -415,3 +430,19 @@ select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px soli
 .types-seg button.preview-off { opacity: 0.4; }
 /* blood types, Rh and Quarantine on one line [TEAM, 2026-11-16] */
 header.bar .hleft > .group { flex-wrap: nowrap; white-space: nowrap; }
+
+/* Bookings view: title + Numbers / Percentage switch of the slot heatmaps [user, 2026-11-24] */
+.slot-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.slot-head .sub { margin: 0; }
+
+/* overview legend: hover / focus a key for what it means [user, 2026-11-24] */
+.legend .key[data-tip] { position: relative; cursor: help; }
+.legend .key[data-tip]:focus-visible { outline: 2px solid var(--above); outline-offset: 2px; border-radius: 3px; }
+.legend .key[data-tip]::after {
+  content: attr(data-tip); position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 4;
+  width: 230px; white-space: normal; pointer-events: none; opacity: 0; transition: opacity 0.1s;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); padding: 6px 8px; font-size: 12px; line-height: 1.35;
+}
+.radar-legend > div:last-child .key[data-tip]::after { left: auto; right: 0; }
+.legend .key[data-tip]:hover::after, .legend .key[data-tip]:focus-visible::after { opacity: 1; }

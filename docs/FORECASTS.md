@@ -11,6 +11,11 @@ Code locations are relative to the repo root. The backend writes everything to
 
 ---
 
+#additions
+- the cross box when highlighting should have a background color so to stand more out
+- for the explore page it could be important to get data on when there are less booked times so that they get an estimate on when to for example have a meeting
+
+
 ## Overview
 
 | # | Estimate | Where in the app | Based on | Tested? | Trust it for |
@@ -175,8 +180,8 @@ band **wider than a true range of the sum**: on the safe side.
 
 ## 5. Future bookings in the Bookings chart (demo)
 
-**Shows:** blurred bars after the data date in the Bookings chart; the expected cancellations fade out
-above them.
+**Shows:** blurred bars after the data date in the Bookings chart, labelled **forecast** (2026-11-18; was
+"demo"); the expected cancellations fade out above them.
 
 **How it works** (`Backend/demo_data.py → demo_bookings`): **synthetic**. For each coming weekday:
 the median booked count for that weekday in the past × a random factor 0.85–1.1. "Expected" = booked ×

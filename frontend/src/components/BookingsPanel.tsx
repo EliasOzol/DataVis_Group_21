@@ -1,13 +1,14 @@
 /**
  * Bookings for the selected blood types (per-type booking data, TEAM 2026-11-17; all types =
  * Booking.csv). Demo future bookings have no type: scaled by the selected types' share.
- * Past: REAL history, ONE bar per period. The solid bottom part = booked ("booket");
+ * Past: REAL history, ONE bar per period. The solid bottom part = attended ("booket": still booked
+ * after the day, i.e. the donor came; CLIENT 2026-11-17, label TEAM 2026-11-18);
  * on top of it, touching (4.6.16), one segment per status [TEAM, 2026-11-16]:
  * rebooked (Ombooket), cancelled (Aflyst), cancelled late (Sent aflyst), no-show
  * (Udeblevet), each in its own shade, not merged into one "cancelled".
- * Stacked above "booket" because "booket" seems to exclude them already (SPEC 3.1,
- * open question 3).
- * Future: DEMO bookings, softly blurred as one group (V3/V5); the expected
+ * "Booket" excludes them, so the whole bar = all bookings made for that day, split by what
+ * happened to them (attended + each status); nothing is counted twice [TEAM, 2026-11-18].
+ * Future: forecast (synthetic) bookings, softly blurred as one group (V3/V5); the expected
  * cancellations fade out above the bar, never one exact number (V4).
  */
 import { max, scaleLinear } from "d3";
@@ -53,12 +54,12 @@ export function BookingsPanel(p: Props) {
 
   let readout = "";
   if (hh) {
-    readout = `Booked ${hh.booked} · ` + SHOWN_STATUSES.map((st) => `${STATUS[st].label} ${hh.byStatus[st]}`).join(" · ")
+    readout = `Attended ${hh.booked} · ` + SHOWN_STATUSES.map((st) => `${STATUS[st].label} ${hh.byStatus[st]}`).join(" · ")
       + (hh.estimated ? " ~" : "");
   } else if (hd) {
-    readout = `Demo: booked ${hd.booked} · cancelled ${Math.round(hd.booked - hd.hi)}–${Math.round(hd.booked - hd.lo)}`;
+    readout = `Forecast: booked ${hd.booked} · cancelled ${Math.round(hd.booked - hd.hi)}–${Math.round(hd.booked - hd.lo)}`;
   } else if (p.hovered && p.hovered <= p.asOf) {
-    readout = "Booked 0";
+    readout = "Attended 0";
   }
 
   const tooltip = (d: Date) => {
@@ -72,18 +73,18 @@ export function BookingsPanel(p: Props) {
             <dt><Swatch c={STATUS[st].color} />{STATUS[st].label}</dt><dd>{h.byStatus[st]}</dd>
           </span>
         ))}
-        <dt><Swatch c="var(--booked)" />booked</dt><dd>{h.booked}{h.estimated ? " ~" : ""}</dd>
+        <dt><Swatch c="var(--booked)" />attended</dt><dd>{h.booked}{h.estimated ? " ~" : ""}</dd>
       </dl>
     );
     if (f) return (
       <dl>
-        <dt><i>booked (demo)</i></dt><dd><i>{f.booked}</i></dd>
-        <dt><i>cancelled (demo)</i></dt><dd><i>{Math.round(f.booked - f.hi)}–{Math.round(f.booked - f.lo)}</i></dd>
+        <dt><i>booked (forecast)</i></dt><dd><i>{f.booked}</i></dd>
+        <dt><i>cancelled (forecast)</i></dt><dd><i>{Math.round(f.booked - f.hi)}–{Math.round(f.booked - f.lo)}</i></dd>
       </dl>
     );
     // no rows that day: in the past that means no bookings (SPEC 3.1, assumption) [TEAM, 2026-11-13]
-    if (d <= p.asOf) return <dl><dt><Swatch c="var(--booked)" />booked</dt><dd>0</dd></dl>;
-    return <dl><dt><i>No demo bookings</i></dt><dd></dd></dl>;
+    if (d <= p.asOf) return <dl><dt><Swatch c="var(--booked)" />attended</dt><dd>0</dd></dl>;
+    return <dl><dt><i>No forecast bookings</i></dt><dd></dd></dl>;
   };
 
   /** totals of a marked range (TEAM, 2026-11-16) */
@@ -102,11 +103,11 @@ export function BookingsPanel(p: Props) {
               <dt><Swatch c={STATUS[st].color} />{STATUS[st].label}</dt><dd>{tot((x) => x.byStatus[st])}</dd>
             </span>
           ))}
-          <dt><Swatch c="var(--booked)" />booked</dt><dd>{tot((x) => x.booked)}{inR.some((x) => x.estimated) ? " ~" : ""}</dd>
+          <dt><Swatch c="var(--booked)" />attended</dt><dd>{tot((x) => x.booked)}{inR.some((x) => x.estimated) ? " ~" : ""}</dd>
         </>}
         {fR.length > 0 && <>
-          <dt><i>booked (demo)</i></dt><dd><i>{ftot((x) => x.booked)}</i></dd>
-          <dt><i>cancelled (demo)</i></dt><dd><i>{Math.round(ftot((x) => x.booked - x.hi))}–{Math.round(ftot((x) => x.booked - x.lo))}</i></dd>
+          <dt><i>booked (forecast)</i></dt><dd><i>{ftot((x) => x.booked)}</i></dd>
+          <dt><i>cancelled (forecast)</i></dt><dd><i>{Math.round(ftot((x) => x.booked - x.hi))}–{Math.round(ftot((x) => x.booked - x.lo))}</i></dd>
         </>}
       </dl>
     );
@@ -119,18 +120,18 @@ export function BookingsPanel(p: Props) {
         <span className="readout">{readout}</span>
       </div>
       <div className="legend">
-        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--booked)" /></svg>booked</span>
+        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--booked)" /></svg>attended</span>
         {SHOWN_STATUSES.map((st) => (
           <span key={st} className="key" title={st}><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={STATUS[st].color} /></svg>{STATUS[st].label}</span>
         ))}
-        <span className="key"><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="var(--booked)" opacity="0.4" filter="url(#blur-soft)" /></svg>demo</span>
+        <span className="key"><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="var(--booked)" opacity="0.4" filter="url(#blur-soft)" /></svg>forecast</span>
       </div>
       <ZoomBar zoomLabel={p.zoomLabel} onZoomOut={p.onZoomOut} />
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
         onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip} rangeTip={rangeTip}
         onZoomMarked={p.onZoomMarked} onClearMarked={p.onClearMarked}
-        height={190} label={`Bookings, with rebooked, cancelled, cancelled late and no-show on top, ${p.who}`}>
+        height={190} label={`Bookings: attended, with rebooked, cancelled, cancelled late and no-show on top, ${p.who}`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;
           const y = scaleLinear().domain([0, yMax * 1.05]).range([h, 0]).nice();

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Split Chart Sketches</title>
+<style>
+:root{--surface:#fcfcfb;--bg:#f3f2ee;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;--grid:#e1e0d9;--axis:#c9c8c0;--stock:#24231f;--desired:#898781;--avg:#7a7974;--usage:#6a3d9a;--donations:#239486;--card-b:#e1e0d9;--hover:rgba(11,11,11,.06);--panel:rgba(11,11,11,.035)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--surface:#1a1a19;--bg:#111110;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--axis:#383835;--stock:#f0efec;--avg:#a5a49b;--usage:#a27fd0;--donations:#3fb8a8;--card-b:#2c2c2a;--hover:rgba(255,255,255,.07);--panel:rgba(255,255,255,.04)}}
+:root[data-theme="dark"]{--surface:#1a1a19;--bg:#111110;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--axis:#383835;--stock:#f0efec;--avg:#a5a49b;--usage:#a27fd0;--donations:#3fb8a8;--card-b:#2c2c2a;--hover:rgba(255,255,255,.07);--panel:rgba(255,255,255,.04)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;padding:24px 16px}
+main{max-width:1000px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+.lead{color:var(--ink-2);margin:0 0 20px;max-width:760px}
+.card{background:var(--surface);border:1px solid var(--card-b);border-radius:10px;padding:14px 14px 10px;margin-bottom:18px}
+.card h2{font-size:15px;margin:0}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--ink-2);border:1px solid var(--card-b);border-radius:99px;padding:1px 8px;margin-bottom:6px}
+.rowhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:2px 0 4px}
+.bt{font-weight:700;font-size:15px}
+.readout{color:var(--ink-2);font-size:12px;font-variant-numeric:tabular-nums}
+svg.chart{display:block;width:100%;height:auto;touch-action:none}
+svg text{fill:var(--ink-2);font-size:10px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin-top:4px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.note{font-size:12.5px;color:var(--ink-2);margin:8px 0 0;border-top:1px solid var(--card-b);padding-top:8px}
+.note b{color:var(--ink)}
+.note ul{margin:4px 0 0;padding-left:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>Sketches: stock and used / donated as two charts in one box</h1>
+<p class="lead">From the TA feedback (SPEC 4.7.3): no two y-axes in one plot; two charts on top of each other instead. Sketches only, not built. <b>Made-up numbers</b> for one blood type, 8 weeks recorded + 14 days forecast, Period = Day. Hover a chart: the line runs through both parts, like in the app.</p>
+
+<div class="legend card" style="padding:8px 12px">
+  <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" stroke-width="2"/></svg>stock</span>
+  <span><svg width="22" height="12"><rect y="2" width="22" height="8" fill="var(--stock)" opacity=".18"/><line x1="0" x2="22" y1="6" y2="6" stroke="var(--stock)" stroke-width="2" opacity=".6"/></svg>forecast</span>
+  <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" stroke-dasharray="5 4" stroke-width="1.2"/></svg>desired</span>
+  <span><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)"/></svg>average</span>
+  <span><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)"/></svg>used</span>
+  <span><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)"/></svg>donated</span>
+</div>
+
+<div class="card">
+  <span class="tag">NOW · ONE PLOT, TWO Y-AXES</span>
+  <div class="rowhead"><span class="bt">A+</span><span class="readout" data-for="c0"></span></div>
+  <svg class="chart" id="c0"></svg>
+  <p class="note">For comparison: what the app does today. The bars use the lower part and are read on the <b>right</b> axis, while the gridlines belong to the stock (<b>left</b>) axis. This is the "two charts in one" HJ found confusing (also 4.6.32: a bar read against the stock gridlines).</p>
+</div>
+
+<div class="card">
+  <span class="tag">OPTION A · TWO CHARTS, GROUPED BARS</span>
+  <div class="rowhead"><span class="bt">A+</span><span class="readout" data-for="c1"></span></div>
+  <svg class="chart" id="c1"></svg>
+  <p class="note">The smallest change. Same box, same time axis (written once, at the bottom). <b>Stock on top, used / donated below</b>, each with its own left axis and gridlines, so every mark has exactly one axis to be read against. The bars look the same as today.</p>
+</div>
+
+<h1 style="font-size:16px;margin:26px 0 4px">Option A: ways to split the two parts more clearly</h1>
+<p class="lead">In A above, the stock's 0 line and the bar chart's title nearly touch, so the two parts can read as one chart. Same data and charts below; only the separation changes.</p>
+
+<div class="card">
+  <span class="tag">A2 · GAP + RULE + TITLES</span>
+  <div class="rowhead"><span class="bt">A+</span><span class="readout" data-for="a2"></span></div>
+  <svg class="chart" id="a2"></svg>
+  <p class="note">A wider gap with a thin rule across the box, and each part gets a <b>bold title with its unit</b> ("Stock (units)", "Used · donated (units per day)"). The rule says "new chart", the titles say what each one measures.</p>
+</div>
+
+<div class="card">
+  <span class="tag">A3 · TWO TINTED PANELS</span>
+  <div class="rowhead"><span class="bt">A+</span><span class="readout" data-for="a3"></span></div>
+  <svg class="chart" id="a3"></svg>
+  <p class="note">Each part sits on its own faint panel, with plain card between them, like two small cards in one box. The stock part also gets date ticks on its own baseline, so it reads as a finished chart; the date labels stay once at the bottom.</p>
+</div>
+
+<div class="card">
+  <span class="tag">A4 · STOCK BIGGER, BARS SMALLER (≈ 70 / 30)</span>
+  <div class="rowhead"><span class="bt">A+</span><span class="readout" data-for="a4"></span></div>
+  <svg class="chart" id="a4"></svg>
+  <p class="note">Like A2, but the stock chart gets most of the height, since stock vs desired is the main message; the bars become a context strip under it. The difference in size alone makes it clear they are two charts. Bars are harder to read exactly (the pop-up still gives the numbers).</p>
+</div>
+
+<div class="card">
+  <span class="tag">OPTION B · TWO CHARTS, DONATED UP / USED DOWN</span>
+  <div class="rowhead"><span class="bt">A+</span><span class="readout" data-for="c2"></span></div>
+  <svg class="chart" id="c2"></svg>
+  <p class="note">Like A, but the lower chart puts donations above a zero line and usage below it, on one shared scale. The bars no longer have to squeeze side by side, and "in" vs "out" matches the stock above: a day with a long purple bar and no teal bar is a day the stock line goes down.</p>
+</div>
+
+<div class="card">
+  <span class="tag">OPTION C · TWO CHARTS, NET CHANGE</span>
+  <div class="rowhead"><span class="bt">A+</span><span class="readout" data-for="c3"></span></div>
+  <svg class="chart" id="c3"></svg>
+  <p class="note">The lower chart shows one bar per day: donated − used. Teal above zero = stock went up, purple below = stock went down. The simplest to read, but you lose the separate used and donated numbers (they stay in the pop-up and the Numbers card).
+  <ul>
+    <li>Things to decide for all options: the height split (here about 60 % stock / 40 % bars); whether both parts keep the forecast blur; whether the "per day" label sits on the lower axis.</li>
+  </ul></p>
+</div>
+</main>
+<script>
+// ---- made-up data (seeded), NOT real stock numbers ----
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646};
+const DAY=864e5,start=Date.UTC(2026,7,3),NREC=56,NFC=14,DESIRED=475;
+const days=[];let stock=430;
+for(let i=0;i<NREC;i++){
+  const t=start+i*DAY,wd=new Date(t).getUTCDay();
+  const used=Math.round((wd===0||wd===6?30:50)+rnd()*20);
+  const don=wd===0||wd===6?0:wd===5?Math.round(20+rnd()*20):Math.round(68+rnd()*30);
+  stock=stock+don-used;days.push({t,used,don,stock});
+}
+const fc=[];{let m=stock;for(let k=1;k<=NFC;k++){const t=start+(NREC+k-1)*DAY,wd=new Date(t).getUTCDay();
+  const used=wd===0||wd===6?37:60,don=wd===0||wd===6?0:wd===5?30:80;
+  m+=don-used;const s=9*Math.sqrt(k);fc.push({t,mid:m,lo:m-s*1.6,hi:m+s*1.6,used,don})}}
+const avg=days.reduce((s,d)=>s+d.stock,0)/days.length;
+const ALL=NREC+NFC;
+
+// ---- helpers ----
+const NS="http://www.w3.org/2000/svg";
+const el=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)if(a[k]!=null)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const W=900,ML=48,MR=40,IW=W-ML-MR;
+const xOf=i=>ML+(i+.5)*IW/ALL, bw=IW/ALL;
+const fmt=t=>new Date(t).toLocaleDateString("en-GB",{weekday:"short",day:"2-digit",month:"short",timeZone:"UTC"});
+function lin(d0,d1,r0,r1){return v=>r0+(v-d0)/(d1-d0)*(r1-r0)}
+function niceTicks(max,n){const step=Math.pow(10,Math.floor(Math.log10(max/n)));const s=[1,2,5,10].map(m=>m*step).find(s=>max/s<=n)||step*10;const top=Math.ceil(max/s-1e-9)*s,out=[];for(let v=0;v<=top+1e-9;v+=s)out.push(v);return out}
+function yAxis(g,ticks,y,{side="left",label,grid=true,strong=false,labelX=4,labelDy}){
+  ticks.forEach(v=>{if(grid)el("line",{x1:ML,x2:ML+IW,y1:y(v),y2:y(v),stroke:"var(--grid)"},g);
+    const t=el("text",{x:side==="left"?ML-6:ML+IW+6,y:y(v)+3,"text-anchor":side==="left"?"end":"start"},g);t.textContent=v});
+  if(label){const t=el("text",{x:side==="left"?labelX:W-labelX,y:y(ticks.at(-1))-(labelDy??(strong?12:10)),"text-anchor":side==="left"?"start":"end",
+    style:strong?"fill:var(--ink);font-size:11.5px;font-weight:600":"fill:var(--muted)"},g);t.textContent=label}
+}
+/** o.lblY: baseline of the "forecast →" label; o.segs: [y1,y2] pieces of the dashed forecast line */
+function xAxis(g,yBase,o={}){
+  el("line",{x1:ML,x2:ML+IW,y1:yBase,y2:yBase,stroke:"var(--axis)"},g);
+  for(let i=0;i<ALL;i++){const t=start+i*DAY,d=new Date(t);if(d.getUTCDay()!==1)continue;
+    el("line",{x1:xOf(i),x2:xOf(i),y1:yBase,y2:yBase+4,stroke:"var(--axis)"},g);
+    el("text",{x:xOf(i),y:yBase+15,"text-anchor":"middle"},g).textContent=new Date(t).toLocaleDateString("en-GB",{day:"2-digit",month:"short",timeZone:"UTC"})}
+  const xa=xOf(NREC)-bw/2;
+  (o.segs??[[8,yBase]]).forEach(([a,b])=>el("line",{x1:xa,x2:xa,y1:a,y2:b,stroke:"var(--muted)","stroke-dasharray":"2 3"},g));
+  el("text",{x:xa+4,y:o.lblY??16,style:"fill:var(--muted)"},g).textContent="forecast →";
+}
+function stockLayer(g,y,yTop){
+  const yd=y(DESIRED),ya=y(avg);
+  el("line",{x1:ML,x2:ML+IW,y1:yd,y2:yd,stroke:"var(--desired)","stroke-dasharray":"5 4","stroke-width":1.2},g);
+  el("line",{x1:ML,x2:ML+IW,y1:ya,y2:ya,stroke:"var(--avg)"},g);
+  const last=days.at(-1),pts=[{i:NREC-1,mid:last.stock,lo:last.stock,hi:last.stock},...fc.map((f,k)=>({i:NREC+k,...f}))];
+  el("path",{d:pts.map((p,k)=>(k?"L":"M")+xOf(p.i)+","+y(p.hi)).join("")+[...pts].reverse().map(p=>"L"+xOf(p.i)+","+y(p.lo)).join("")+"Z",fill:"var(--stock)",opacity:.16,filter:"url(#bs)"},g);
+  el("path",{d:pts.map((p,k)=>(k?"L":"M")+xOf(p.i)+","+y(p.mid)).join(""),fill:"none",stroke:"var(--stock)","stroke-width":2,opacity:.7,filter:"url(#bl)"},g);
+  const d=days.map((p,i)=>(i?"L":"M")+xOf(i)+","+y(p.stock)).join("");
+  el("path",{d,fill:"none",stroke:"var(--surface)","stroke-width":5},g);
+  el("path",{d,fill:"none",stroke:"var(--stock)","stroke-width":2},g);
+  const lab=(txt,yy)=>{const t=el("text",{x:ML+4,y:yy,stroke:"var(--surface)","stroke-width":3,"paint-order":"stroke"},g);t.textContent=txt};
+  lab(`desired ${DESIRED}`,yd-4);lab(`average ${Math.round(avg)}`,Math.abs(ya-yd)<13?(ya>yd?ya+12:ya-4):ya-4);
+}
+const row=i=>i<NREC?{rec:true,...days[i]}:{rec:false,...fc[i-NREC],stock:null};
+function groupedBar(g,i,y,yBase,used,don,blur){
+  const gap=Math.max(1,bw*.18),w=(bw-gap)/2,x0=ML+i*bw+gap/2;
+  el("rect",{x:x0,width:w,y:y(used),height:yBase-y(used),fill:"var(--usage)",opacity:blur?.5:1,filter:blur?"url(#bs)":null},g);
+  el("rect",{x:x0+w,width:w,y:y(don),height:yBase-y(don),fill:"var(--donations)",opacity:blur?.5:1,filter:blur?"url(#bs)":null},g);
+}
+function hoverLayer(svg,id,top,bottom){
+  const ro=document.querySelector(`.readout[data-for="${id}"]`);
+  const hl=el("rect",{x:0,y:top,width:bw,height:bottom-top,fill:"var(--hover)",visibility:"hidden"},svg);
+  svg.insertBefore(hl,svg.firstChild.nextSibling);
+  const idle=()=>{const l=days.at(-1);ro.textContent=`Stock ${l.stock} · desired ${DESIRED}`;hl.setAttribute("visibility","hidden")};idle();
+  svg.addEventListener("pointermove",e=>{
+    const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());
+    const i=Math.floor((q.x-ML)/bw);if(i<0||i>=ALL){idle();return}
+    hl.setAttribute("x",ML+i*bw);hl.setAttribute("visibility","visible");const r=row(i);
+    ro.textContent=r.rec?`${fmt(r.t)} · stock ${r.stock} · used ${r.used} · donated ${r.don}`:`${fmt(r.t)} · forecast ${Math.round(r.lo)}–${Math.round(r.hi)} · used ~${r.used} · donated ~${r.don}`;
+  });
+  svg.addEventListener("pointerleave",idle);
+}
+function defs(svg){const d=el("defs",{},svg);
+  el("feGaussianBlur",{stdDeviation:2.5},el("filter",{id:"bs",x:"-20%",y:"-20%",width:"140%",height:"140%"},d));
+  el("feGaussianBlur",{stdDeviation:1.1},el("filter",{id:"bl",x:"-5%",y:"-20%",width:"110%",height:"140%"},d));}
+const sMax=Math.max(DESIRED,...days.map(d=>d.stock),...fc.map(f=>f.hi))*1.08;
+const sTicks=niceTicks(sMax,4),fMax=Math.max(...days.map(d=>Math.max(d.used,d.don)),...fc.map(f=>Math.max(f.used,f.don)));
+const fTicks=niceTicks(fMax,3);
+
+// ---- NOW: overlaid, two y-axes (as TypeRow today) ----
+(()=>{const H=260,svg=document.getElementById("c0");svg.setAttribute("viewBox",`0 0 ${W} ${H}`);defs(svg);
+  const g=el("g",{},svg),top=24,base=H-26,y=lin(0,sTicks.at(-1),base,top),bandTop=base-(base-top)*.38,yb=lin(0,fTicks.at(-1),base,bandTop);
+  yAxis(g,sTicks,y,{label:"Stock"});yAxis(g,fTicks,yb,{side:"right",grid:false});
+  el("text",{x:ML+IW+6,y:bandTop-12},g).textContent="per day";
+  for(let i=0;i<ALL;i++){const r=row(i);groupedBar(g,i,yb,base,r.used,r.don,!r.rec)}
+  stockLayer(g,y,top);xAxis(g,base);hoverLayer(svg,"c0",top,base);})();
+
+// ---- OPTION A / B / C: two charts in one box ----
+/** o: geometry and how the two parts are separated (variants of Option A) */
+function split(id,mode,o={}){
+  const H=o.H??320,svg=document.getElementById(id);svg.setAttribute("viewBox",`0 0 ${W} ${H}`);defs(svg);
+  const g=el("g",{},svg),top=o.top??24,sBase=o.sBase??166,bTop=o.bTop??206,base=o.base??H-26;
+  // tinted panel behind each part, with a gap of plain surface between them.
+  // Padding inside a panel: 12 px at the sides, title 16 px below its top edge, 12 px under the last labels.
+  const P1=[top-36,sBase+14],P2=[bTop-36,base+26];
+  if(o.tint){el("rect",{x:0,y:P1[0],width:W,height:P1[1]-P1[0],rx:8,fill:"var(--panel)"},g);
+    el("rect",{x:0,y:P2[0],width:W,height:P2[1]-P2[0],rx:8,fill:"var(--panel)"},g)}
+  const lab=o.tint?{labelX:14,labelDy:16}:{};
+  const xo=o.tint?{lblY:top-16,segs:[[top-8,sBase],[bTop-8,base]]}:{};
+  // thin rule across the card between the parts
+  if(o.divider){const yy=(sBase+bTop)/2+(o.dividerShift??0);el("line",{x1:4,x2:W-4,y1:yy,y2:yy,stroke:"var(--ink-2)","stroke-opacity":.35},g)}
+  const y=lin(0,sTicks.at(-1),sBase,top);
+  yAxis(g,sTicks,y,{label:o.strong?"Stock (units)":"Stock",strong:o.strong,...lab});
+  el("line",{x1:ML,x2:ML+IW,y1:sBase,y2:sBase,stroke:"var(--axis)"},g);
+  // date ticks under the stock part too, so it reads as its own chart
+  if(o.stockDates)for(let i=0;i<ALL;i++){if(new Date(start+i*DAY).getUTCDay()!==1)continue;
+    el("line",{x1:xOf(i),x2:xOf(i),y1:sBase,y2:sBase+4,stroke:"var(--axis)"},g)}
+  stockLayer(g,y,top);
+  if(mode==="grouped"){
+    const yb=lin(0,fTicks.at(-1),base,bTop);yAxis(g,fTicks,yb,{label:o.strong?"Used · donated (units per day)":"Used · donated per day",strong:o.strong,...lab});
+    for(let i=0;i<ALL;i++){const r=row(i);groupedBar(g,i,yb,base,r.used,r.don,!r.rec)}
+    xAxis(g,base,xo);
+  }else if(mode==="mirror"){
+    const m=niceTicks(fMax,2).at(-1),mid=(bTop+base)/2,yb=lin(-m,m,base,bTop);
+    [-m,-m/2,0,m/2,m].forEach(v=>{el("line",{x1:ML,x2:ML+IW,y1:yb(v),y2:yb(v),stroke:v===0?"var(--axis)":"var(--grid)"},g);
+      el("text",{x:ML-6,y:yb(v)+3,"text-anchor":"end"},g).textContent=Math.abs(v)});
+    el("text",{x:4,y:bTop-10,style:"fill:var(--muted)"},g).textContent="Per day";
+    el("text",{x:ML+IW+6,y:bTop+10,style:"fill:var(--donations)"},g).textContent="▲ in";
+    el("text",{x:ML+IW+6,y:base-2,style:"fill:var(--usage)"},g).textContent="▼ out";
+    for(let i=0;i<ALL;i++){const r=row(i),w=bw*.7,x0=ML+i*bw+bw*.15,bl=!r.rec;
+      const a={opacity:bl?.5:1};if(bl)a.filter="url(#bs)";
+      el("rect",{x:x0,width:w,y:yb(r.don),height:yb(0)-yb(r.don),fill:"var(--donations)",...a},g);
+      el("rect",{x:x0,width:w,y:yb(0),height:yb(-r.used)-yb(0),fill:"var(--usage)",...a},g);}
+    xAxis(g,base);
+  }else{
+    const nets=[...days.map(d=>d.don-d.used),...fc.map(f=>f.don-f.used)],m=niceTicks(Math.max(...nets.map(Math.abs)),2).at(-1),yb=lin(-m,m,base,bTop);
+    [-m,0,m].forEach(v=>{el("line",{x1:ML,x2:ML+IW,y1:yb(v),y2:yb(v),stroke:v===0?"var(--axis)":"var(--grid)"},g);
+      el("text",{x:ML-6,y:yb(v)+3,"text-anchor":"end"},g).textContent=(v>0?"+":"")+v});
+    el("text",{x:4,y:bTop-10,style:"fill:var(--muted)"},g).textContent="Donated − used per day";
+    nets.forEach((v,i)=>{const w=bw*.7,x0=ML+i*bw+bw*.15,bl=i>=NREC,a={opacity:bl?.5:1};if(bl)a.filter="url(#bs)";
+      el("rect",{x:x0,width:w,y:Math.min(yb(v),yb(0)),height:Math.abs(yb(v)-yb(0)),fill:v>=0?"var(--donations)":"var(--usage)",...a},g)});
+    xAxis(g,base);
+  }
+  hoverLayer(svg,id,top,base);
+}
+split("c1","grouped");split("c2","mirror");split("c3","net");
+split("a2","grouped",{H:356,sBase:160,bTop:236,divider:true,strong:true});
+split("a3","grouped",{H:368,top:46,sBase:176,bTop:240,base:326,tint:true,strong:true,stockDates:true});
+split("a4","grouped",{H:364,sBase:200,bTop:268,divider:true,strong:true});
+</script>
+</body>
+</html>

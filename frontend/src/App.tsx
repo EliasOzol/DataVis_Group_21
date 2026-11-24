@@ -9,6 +9,7 @@ import { BookingsPanel } from "./components/BookingsPanel";
 import { DataTable } from "./components/DataTable";
 import { RadarOverview } from "./components/RadarOverview";
 import { FutureNeed } from "./components/FutureNeed";
+import { SlotHeatmap } from "./components/SlotHeatmap";
 import { TypeRow } from "./components/TypeRow";
 import { CompatibilityRow } from "./components/CompatibilityRow";
 import { SelectionNumbers, type Selection } from "./components/SelectionNumbers";
@@ -34,6 +35,14 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
 /** order everywhere, incl. the radar and the compatibility layers [TEAM, 2026-11-16] */
 const MENU_ORDER: readonly BloodType[] = BLOOD_TYPES;
 
+/** the question each view answers, shown in the middle of the header [user, 2026-11-24] */
+const VIEW_QUESTION: Record<"type" | "compat" | "bookings" | "explore", (days: number) => string> = {
+  type: (d) => `Do we have enough of each blood type, and where is the stock heading in the next ${d} days?`,
+  compat: () => "If blood that can safely be given instead is counted too (e.g. O− for anyone), is each patient group covered?",
+  bookings: () => "How many donors book, cancel or don't show up, and which time slots are full or left empty?",
+  explore: () => "Do stock, usage and donations follow a pattern that repeats each week, month or season?",
+};
+
 const GRAN_RANK: Record<Granularity, number> = { day: 0, week: 1, month: 2 };
 const PERIOD_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
 
@@ -54,7 +63,8 @@ export function App({ data }: { data: DemoData }) {
   /** stock line = free (default) or free + quarantined [TEAM, 2026-11-12] */
   const [inclQuarantine, setInclQuarantine] = useState(false);
   /** per blood type (weather reports) or compatibility (SPEC 4.5, own branch) */
-  const [view, setView] = useState<"type" | "compat" | "explore">("type");
+  /** "bookings": own view for bookings [TEAM, 2026-11-23]; Explore stays but is not shown to the client */
+  const [view, setView] = useState<"type" | "compat" | "bookings" | "explore">("type");
   /** Explore view (4.6.3 / 4.6.4): the Period buttons pick the circle (Day = weekdays,
    *  Week = 52 weeks, Month = 12 months); the Season button switches to the four seasons [TEAM, 2026-11-13] */
   /** Explore opens with the typical overlay on, for now [TEAM, 2026-11-16, 4.6.23] */
@@ -116,6 +126,22 @@ export function App({ data }: { data: DemoData }) {
       return days.length > 0 && days.filter((d) => d.v < data.types[bt].desired).length / days.length >= 0.9;
     }));
   }, [dailyStock, asOf, data]);
+  /** usual range per type for the overview band (Option A sketch, docs/sketches/overview-sketches.html):
+   *  middle 50 % (p25–p75) of the recorded days in the 12 months up to the data date, as % of desired.
+   *  Same days as "usually below" (stock > 0). */
+  const usualRange = useMemo(() => {
+    const to = utcDay.offset(asOf, 1).getTime();
+    const from = utcDay.offset(asOf, -364).getTime();
+    const out: Partial<Record<BloodType, [number, number]>> = {};
+    for (const bt of BLOOD_TYPES) {
+      const year = dailyStock[bt].filter((d) => d.t >= from && d.t < to && d.v > 0).map((d) => d.v).sort((a, b) => a - b);
+      const lo = quantile(year, 0.25);
+      const hi = quantile(year, 0.75);
+      const desired = data.types[bt].desired;
+      if (lo !== undefined && hi !== undefined && desired > 0) out[bt] = [(100 * lo) / desired, (100 * hi) / desired];
+    }
+    return out;
+  }, [dailyStock, asOf, data]);
   /** Future need [TEAM, 2026-11-18]: stock now -> the END of the same 14-day stock forecast the charts and
    *  the overview show (free, or free + quarantine), so the panel can't disagree with them. Replaces the
    *  separate 40-day projection (demo_data.future_need; backtest: weak at 40 days, docs/FORECASTS.md 6). */
@@ -145,6 +171,7 @@ export function App({ data }: { data: DemoData }) {
   const desiredMap = useMemo(
     () => Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, data.types[bt].desired])) as Record<BloodType, number>, [data]);
   const start = useMemo(() => dataStart(data), [data]);
+  const forecastDays = data.types[BLOOD_TYPES[0]].forecast.length;
   // End of the slider: day after the last forecast / demo-booking day.
   const end = useMemo(() => {
     const last = [...BLOOD_TYPES.flatMap((bt) => data.types[bt].forecast.map((f) => f.date)),
@@ -298,17 +325,19 @@ export function App({ data }: { data: DemoData }) {
   };
   const rangeLabel = hovered ? fmt(hovered) : `${fmt(focus)}${focus.getTime() === periodStart(asOf, granularity).getTime() ? " (latest)" : ""}`;
   /**
-   * Props for one chart. A drag (or a click on one period) on any chart zooms ALL charts
-   * on the page to that range [TEAM, 2026-11-13: linked zoom; before, only the chart you
-   * dragged on zoomed]. The Numbers card shows the chart the range was selected on. At
-   * week / month a click shows the days of that period (4.6.7). "← Back" on any chart
-   * zooms them all out again (4.6.10).
+   * Props for one chart. A marked range (drag, or a click on one period) is highlighted on
+   * all charts, but "Zoom in" zooms ONLY the chart it was pressed on [user, 2026-11-23;
+   * replaces the linked zoom of TEAM 2026-11-13]. The Numbers card shows that chart. At
+   * week / month one marked period opens its days (4.6.7). "← Back" on the zoomed chart
+   * zooms it out again (4.6.10).
    */
   type ChartKey = { chart: "type" | "compat"; bt: BloodType } | { chart: "bookings" };
+  const sameChart = (a: ChartKey, b: ChartKey) =>
+    a.chart === b.chart && (a.chart === "bookings" || a.bt === (b as { bt: BloodType }).bt);
   // a marked range belongs to the view it was made in
   useEffect(() => setMarked(null), [range, granularity, view, selection]);
-  /** linked zoom: every chart follows the current selection */
-  const zoomOf = (_k: ChartKey) => selection;
+  /** only the zoomed chart follows the selection; the others keep the page's time window */
+  const zoomOf = (k: ChartKey) => (selection && sameChart(selection, k) ? selection : null);
   const panel = (k: ChartKey) => {
     const zoom = zoomOf(k);
     const g = zoom?.granularity ?? granularity;
@@ -318,19 +347,18 @@ export function App({ data }: { data: DemoData }) {
       onHover: (d: Date | null) => setHover(d ? { d, g } : null),
       window: zoom?.range ?? window,
       onBrush: (r: TimeRange | null) => setMarked(r ? { ...k, range: r, granularity: g } : null),
-      onZoomMarked: marked ? zoomToMarked : undefined,
+      onZoomMarked: marked ? () => zoomToMarked(k) : undefined,
       onClearMarked: marked ? () => setMarked(null) : undefined,
       // a click marks that one period, like a drag; zoom only via "Zoom in" on its box (TEAM, 2026-11-16)
       onClickPeriod: (d: Date) => setMarked({ ...k, range: [d, periodEnd(d, g)], granularity: g }),
       onBack: zoom ? clearSelection : undefined,
-      // no Back button per chart: one shared Back under the sticky bar (linked zoom)
-      zoomLabel: undefined,
+      // the Back pop-up sits on the zoomed chart itself (only one chart is zoomed)
+      zoomLabel: zoom ? rangeText(zoom.range, zoom.granularity) : undefined,
       onZoomOut: clearSelection,
     };
   };
   /** true when a chart is zoomed in at day level while the page shows weeks / months */
   const drilled = (k: ChartKey) => (zoomOf(k)?.granularity ?? granularity) !== granularity;
-  const selG = selection?.granularity ?? granularity;
   /** the Numbers card follows a marked range first, else the zoom */
   const numSel = marked ?? selection;
   const numG = numSel?.granularity ?? granularity;
@@ -346,12 +374,12 @@ export function App({ data }: { data: DemoData }) {
     const last = at((a) => a.at(-1));
     return first && last ? ` · typical error ${Math.round(first.p)} % (${first.h} day) to ${Math.round(last.p)} % (${last.h} days) of desired` : "";
   }, [data]);
-  /** zoom to the marked range; one marked week / month opens its days (drill-down, 4.6.7) */
-  const zoomToMarked = () => {
+  /** zoom chart `k` to the marked range; one marked week / month opens its days (drill-down, 4.6.7) */
+  const zoomToMarked = (k: ChartKey) => {
     if (!marked) return;
     const g = marked.granularity;
     const single = g !== "day" && periodEnd(marked.range[0], g).getTime() >= marked.range[1].getTime();
-    setSelection(single ? { ...marked, granularity: "day" } : marked);
+    setSelection({ ...k, range: marked.range, granularity: single ? "day" : g });
   };
 
   return (
@@ -436,6 +464,11 @@ export function App({ data }: { data: DemoData }) {
             )}
           </div>
         </div>
+        {/* centre: what the current view answers [user, 2026-11-24] */}
+        <div className="hcol hcenter view-q" aria-live="polite">
+          <span className="view-q-label">This view answers</span>
+          <span className="view-q-text">{VIEW_QUESTION[view](forecastDays)}</span>
+        </div>
         <div className="hcol hright">
           <div className="hrow">
             <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
@@ -446,6 +479,7 @@ export function App({ data }: { data: DemoData }) {
             <div className="seg">
               <button aria-pressed={view === "type"} onClick={() => { setView("type"); setSelection(null); }}>Per blood type</button>
               <button aria-pressed={view === "compat"} onClick={() => { setView("compat"); setSelection(null); }}>Compatibility</button>
+              <button aria-pressed={view === "bookings"} onClick={() => { setView("bookings"); setSelection(null); }}>Bookings</button>
               <button aria-pressed={view === "explore"} onClick={() => { setView("explore"); setSelection(null); }}>Explore</button>
             </div>
           </div>
@@ -470,10 +504,12 @@ export function App({ data }: { data: DemoData }) {
           {view === "explore" ? (
             // Explore: the charts add up the selected types. Click = only that type (again = all types),
             // double-click = add / remove, like the other pages.
-            <RadarOverview values={radar} periodLabel={radarLabel} selected={selected} onOpen={pickExplore} onToggle={toggle} usuallyBelow={usuallyBelow} />
+            <RadarOverview values={radar} periodLabel={radarLabel} selected={selected} onOpen={pickExplore} onToggle={toggle} usuallyBelow={usuallyBelow}
+              usualRange={usualRange} />
           ) : (
             <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={radarLabel} {...radarProps}
-              usuallyBelow={view === "compat" ? undefined : usuallyBelow} />
+              usuallyBelow={view === "compat" ? undefined : usuallyBelow}
+              usualRange={view === "compat" ? undefined : usualRange} />
           )}
           {/* Numbers as a dropdown, closed at the start, so the left column (overview) does not
               scroll; when open, only the numbers scroll [TEAM, 2026-11-16] */}
@@ -517,7 +553,8 @@ export function App({ data }: { data: DemoData }) {
           <div className="sticky-stack">
           <YearSlider start={start} end={end} value={range}
             onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
-          {view === "compat" ? (
+          {/* Bookings: no stock legend (the bookings chart has its own) */}
+          {view === "bookings" ? null : view === "compat" ? (
           <div className="legend card" style={{ padding: "8px 12px" }}>
             {order.map((bt) => (
               <span key={bt} className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={btColor(bt)} />
@@ -539,30 +576,22 @@ export function App({ data }: { data: DemoData }) {
             <span className="key"><svg width="16" height="14"><g filter="url(#blur-soft)" opacity="0.55"><rect x="2" y="3" width="5" height="9" fill="var(--usage)" /><rect x="8" y="5" width="5" height="7" fill="var(--donations)" /></g></svg>used / donated ahead</span>
           </div>
           )}
-          {/* linked zoom: ONE way back for all charts, pinned under the sticky bar so it is
-              always in reach (TEAM, 2026-11-13: a Back button on every chart looked odd) */}
-          {selection && (
-            <div className="zoombar zoom-global" key={rangeText(selection.range, selG)}>
-              {selection && (
-                <button className="backbtn" onClick={clearSelection}
-                  title={`Zoomed: ${rangeText(selection.range, selG)}. Back to the full time window`}>← Back</button>
-              )}
-              {/* Zoom in / × for a marked range sit on the range box on each chart (TEAM, 2026-11-16) */}
-            </div>
-          )}
+          {/* only one chart zooms, so its "← Back" sits on that chart (ZoomBar), not under the sticky bar */}
           </div>
 
 
-          {/* bookings have no blood type, so they do not belong in the compatibility view */}
-          {view !== "compat" && (
+          {/* Bookings view [TEAM, 2026-11-23]: the bookings chart (moved here from Per blood type)
+              and how full each half-hour slot is (time-slot file) */}
+          {view === "bookings" && (<>
             <BookingsPanel history={drilled({ chart: "bookings" }) ? historyDay : history}
               demo={drilled({ chart: "bookings" }) ? bookingsDay : bookings} {...panel({ chart: "bookings" })}
               who={selected.size === BLOOD_TYPES.length ? "all blood types" : shownTypes.join(", ")} />
-          )}
+            {data.bookingSlots && <SlotHeatmap slots={data.bookingSlots} window={range} asOf={asOf} width={chartW} />}
+          </>)}
 
-          {shownTypes.length === 0 && <div className="card">No blood types selected.</div>}
+          {view !== "bookings" && shownTypes.length === 0 && <div className="card">No blood types selected.</div>}
           {/* no explanation card in Compatibility [TEAM, 2026-11-16] */}
-          {view === "compat"
+          {view === "bookings" ? null : view === "compat"
             ? shownTypes.map((bt) => (
                 <CompatibilityRow key={bt} id={`report-${bt}`} flash={flash === bt} recipient={bt} order={order} included={selected}
                   periods={drilled({ chart: "compat", bt }) ? (compatZoom ?? []) : compatPeriods} mode={compatMode} desired={agg[bt].desired}

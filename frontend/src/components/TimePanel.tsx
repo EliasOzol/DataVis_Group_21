@@ -43,13 +43,17 @@ interface Props {
   /** numbers shown at the pointer for the hovered period; null = no pop-up */
   tooltip?: (d: Date) => ReactNode;
   showAxis?: boolean;
+  /** extra room under the date labels (a split chart's lower panel ends below them) */
+  padBottom?: number;
+  /** y pieces of the recorded | forecast divider (a split chart breaks it in the gap); default: full height */
+  nowSegments?: [number, number][];
   label: string;
   children: (x: ScaleTime<number, number>, innerH: number) => ReactNode;
 }
 
 export function TimePanel(p: Props) {
   const innerW = Math.max(10, p.width - MARGIN.left - MARGIN.right);
-  const innerH = p.height - MARGIN.top - MARGIN.bottom;
+  const innerH = p.height - MARGIN.top - MARGIN.bottom - (p.padBottom ?? 0);
   const x = scaleUtc().domain(p.window).range([0, innerW]);
   const axisRef = useRef<SVGGElement>(null);
   const [dragFrom, setDragFrom] = useState<Date | null>(null);
@@ -120,7 +124,9 @@ export function TimePanel(p: Props) {
             <rect x={hx0} width={Math.max(1, hx1 - hx0)} y={0} height={innerH} fill="var(--hover)" />
           )}
           {/* recorded | forecast divider */}
-          {nowX >= 0 && nowX <= innerW && <line x1={nowX} x2={nowX} y1={0} y2={innerH} stroke="var(--axis)" />}
+          {nowX >= 0 && nowX <= innerW && (p.nowSegments ?? [[0, innerH]]).map(([a, b]) => (
+            <line key={a} x1={nowX} x2={nowX} y1={a} y2={b} stroke="var(--axis)" />
+          ))}
           {p.children(x, innerH)}
           {p.showAxis !== false && <g ref={axisRef} transform={`translate(0,${innerH})`} />}
           {/* the marked range's dates are only in its box, not above the area (TEAM, 2026-11-16) */}

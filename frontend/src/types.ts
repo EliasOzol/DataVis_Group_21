@@ -99,6 +99,15 @@ export interface DemoData {
   bookingsHistory: BookingHistoryDay[];
   /** the same history per donor blood type ("Bookingdata med blodtype.csv"; unknown type left out) */
   bookingsByType?: Record<BloodType, BookingHistoryDay[]>;
+  /** bookings per day and half hour, recorded days only ("Data booking_tid.csv", all blood types) */
+  bookingSlots?: BookingSlotDay[];
+}
+
+/** One day of the time-slot file, per half hour: [minute of day the half hour starts, booked, free,
+ *  cancelled, 5-minute slot times offered (any booked or free place)]. */
+export interface BookingSlotDay {
+  date: string;
+  s: [number, number, number, number, number][];
 }
 
 /** "Future need" dropdown, built in App.tsx from each type's stock forecast [TEAM, 2026-11-18] */

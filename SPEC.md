@@ -78,6 +78,7 @@ Raw files live in `Backend/Raw data/` and are committed to the team's git reposi
 | Production, bought and "frigivne" components (`Produktion_KøbteogFrigivneKopmponenter_fuldblod.csv`) | `DATO`, `BLODTYPE`, `ANTAL` | Meaning of `ANTAL`: TBA by the team. Do not use until clarified |
 | Donation history (`tappehistorik_fuldblod.csv`) | `Dato`, `Blodtype`, `n_tapninger` | `n_tapninger` = number of donations for a specific date `[TEAM]` |
 | Bookings (`Booking.csv`) | `Dato - bookingtid`; `Bookingstatus`; `Donor bookinger ProSang, antal` | Number of donor bookings per day per booking status `[TEAM]`. All blood types together (no blood type column). See 3.1 |
+| Bookings per time slot (`Data booking_tid.csv`) | `Dato - bookingtid`; `Datotid - bookingtid`; `Bookingstatus`; `Donor bookinger ProSang, antal` | Bookings per 5-minute slot per status, all blood types `[CLIENT, 2026-11-23]`. 2 Jan – 30 Dec 2026, Mon–Fri, 07:15–19:30, no "<5" values `[checked]`. Used for the Bookings view heatmap (4.7.5) |
 
 ### 3.1 Booking data (`Booking.csv`), first analysis
 
@@ -319,6 +320,7 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 29. **Forecast in Compatibility.** Each recipient chart shows the demo forecast of its total (blurred band + line, V3). The per-type forecast (mid, lo, hi) is divided with the same rule as the recorded stock and summed per group. Every type at its lo (or hi) at once makes the range wider than a true range of the sum: fine for the demo.
 30. **Bookings: no glitchy blur.** The future demo bars are blurred as one group (blurring each thin bar on its own cut the blur into odd strips). Expected cancellations fade out above the demo bar.
 31. **Booking statuses one by one.** Rebooked (Ombooket), cancelled (Aflyst), cancelled late (Sent aflyst) and no-show (Udeblevet) are each a segment, stacked right on top of the booked bar, not merged into "cancelled". They sit above "booket" because "booket" seems to exclude them already (3.1, open question 3). The per-bar "−n (p %)" labels are gone; the numbers are in the pop-up and the readout. Colours: booked grey, statuses one orange scale light → dark (CVD ΔE ≥ 17 between touching segments).
+    - `[TEAM, 2026-11-18]` The bottom segment ("booket") is labelled **attended** (the client: still booked after the day = the donor came, 1.3 in docs/FORECASTS.md). "Booket" excludes the statuses, so the whole bar = all bookings made for that day, split by what happened to them; nothing is counted twice. The future bars are labelled **forecast**, not "demo" (still synthetic, 5 in docs/FORECASTS.md).
 32. **"Wrong numbers" (50 above the 50 line).** The numbers were right: A- donations in the week of 5 Jan 2026 were 50, drawn on the bar scale (right axis) but read against the stock gridlines (left axis). A split into two separate parts was tried and undone the same day: stock and bars must stay overlaid in one plot `[TEAM, 2026-11-16]`. The gridlines belong to the stock (left) axis; the right (bar) axis has no gridlines. `[OPEN]` how to prevent reading a bar against the stock gridlines.
 33. **Right axis.** No tick marks (they read as minus signs), four values instead of two, with its own gridlines in the bar part.
 34. **Bar colours (Per blood type) not blood-type colours.** Used = purple `#6a3d9a`, donated = teal `#239486` (CVD ΔE ≥ 46).
@@ -368,6 +370,67 @@ Read the other way (who a recipient can receive from): O- receives from 1 type, 
 - Zoomed axis (4.6.1, open question 12): one label per period; when they would overlap, only every 2nd, 3rd… is labelled so the axis is not crowded.
 - Colour-blind check (4.6.8): (superseded 2026-11-16 by the team palette, 5.1: no texture needed any more) with the 8 placeholder colours no order of colours keeps every touching layer pair apart for red-green colour blindness (best worst pair ΔE 6.9, target 8). All weak pairs involve O- (touches 6 layers), so the O- layer also gets a diagonal texture. To check again when the team palette arrives.
 - Bookings (4.6.12): 12 recorded days have more cancelled than booked (supports open question 3); the hatched part is capped at the bar height, the label shows the real number.
+
+### 4.7 TA session feedback (HJ) `[FEEDBACK, written down 2026-11-23]`
+
+Feedback from the TA (HJ). Written down only; nothing is changed unless marked "to fix" below.
+
+1. **Radar overview.**
+   - Confusion between "below desired" (filled ▼) and "usually below" (hollow ▼, 4.6.52).
+   - Not really preattentive for HJ: he had to study the legend and parse the chart to understand it. "It's not the automobile for the mind yet."
+   - Suggestion: maybe a standard deviation (spread) around the usual level, instead of only the markers.
+2. **Line chart (Explore, week rhythm).**
+   - Question: is exploration a task the client actually wants to perform? (See task "Explore", 2.3.)
+   - A concrete use the client has: seeing whether they can remove an 8 o'clock slot because no one books there.
+3. **Two charts in one (the DMI-style window, 4.1 / 9.2).** HJ doesn't think it's necessary to have two charts (and two legends) in one, like the DMI window. They could be two separate charts on top of each other, so we don't need two y-axes, which look confusing. **To fix next** `[TEAM, 2026-11-23]`: split each per-type window into two charts in the same box (stock on top, used / donated below), one y-axis each, same time axis. Note: this goes against 4.6.32 (`[TEAM, 2026-11-16]`: "stock and bars must stay overlaid in one plot"); the TA feedback reopens it. Sketch: `docs/sketches/split-chart-sketches.html`.
+   - **Built: option A3** `[TEAM, 2026-11-23, built on main]`. Each per-type box holds two charts, each on its own faint grey panel with plain card between them: "Stock (units)" on top (stock, desired, average, forecast), "Used · donated (units per day / week / month)" below (grouped bars, forecast bars blurred). Each has a bold title inside its panel and its own left y-axis with gridlines; the right axis is gone. One time axis with the dates once at the bottom, and one shared hover / mark / zoom / pop-up across both parts. The recorded | forecast divider is broken in the gap between the panels. Replaces the overlaid window of 4.1 / 4.6.32 / 9.2.
+4. **Bookings.** Reconsider the stacked bar chart with "no-shows" and "booked" (4.6.12 / 4.6.16).
+5. **Bookings view** `[TEAM, 2026-11-23, built on main]`. A new "Bookings" button under View (Per blood type, Compatibility, Bookings, Explore). It holds the bookings chart, moved here from Per blood type (that page now shows only the blood-type charts), and a heatmap "Booking slots: how full is each half hour?" from the time-slot file: weekdays Mon–Fri as columns, half hours as rows, colour = booked ÷ (booked + free), one hue light → dark, with the % in each cell; a dashed empty cell = no slots offered. Pale cells are the slots that are rarely booked (the client's 8 o'clock question, 4.7.2). It follows the time window, recorded days only (later days are not filled in yet); hover shows booked / free / cancelled per day and on how many of those weekdays the slot was offered. All blood types (the file has no blood type). Explore stays in the app for now but is not shown to the client `[TEAM, 2026-11-23]`.
+
+### 4.8 What question each view and table answers `[PROPOSAL, 2026-11-23, to check with the team]`
+
+One main question per part of the app, so each part has a clear job (see the tasks in 2.3). Written from the app as it is on main on 2026-11-23.
+
+**Left column (on every page)**
+
+| Part | Question it answers | Task (2.3) |
+|---|---|---|
+| Overview radar ("stock as % of desired") | Which blood types are below desired right now (or in the hovered period), and is that unusual for them? Markers: ▼ below / ▲ above desired, hollow ▼ = usually below; blue band = the type's usual range. | Present |
+| Numbers dropdown, nothing marked (`DataTable`) | What are the exact stock, desired, used and donated numbers per blood type, and the bookings, for the hovered or latest period? | Present (exact values the charts only show visually) |
+| Numbers dropdown, range marked (`SelectionNumbers`) | What happened in the range I marked on one chart: stock start → end, % of desired, used / donated (or, on the compatibility and bookings charts, covered stock and cancellations), period by period? | Present / Explain |
+| "In 2 weeks: do we need more donors?" (`FutureNeed`) | For each blood type: if things go as forecast, where will the stock be in 14 days compared with desired and its usual level, and do we need to call in more donors? | Present (the core "weather report" question, section 1) |
+
+**Per blood type**
+
+| Part | Question it answers | Task (2.3) |
+|---|---|---|
+| "Stock (units)" chart, one per type | How has this type's stock moved compared with desired and its average, and where is it heading in the next 14 days (forecast with its uncertainty band)? | Present / Explain (uncertainty) |
+| "Used · donated" chart, one per type | How much of this type was used and donated in each period, and how much is expected in the next days? Why did the stock line above go up or down? | Present / Explain |
+
+**Compatibility**
+
+| Part | Question it answers | Task (2.3) |
+|---|---|---|
+| Overview radar (compatibility mode) | For each recipient group: how much of the stock in house could cover it, as % of desired ("spread evenly" or "all compatible added")? | Explore |
+| Recipient charts, one per group (stacked layers) | Which donor types make up the stock that could cover this group, how has that changed, and where is it heading? | Explore (4.5: exploration, not clinical advice) |
+
+**Bookings** (4.7.5)
+
+| Part | Question it answers | Task (2.3) |
+|---|---|---|
+| Bookings chart | How many donors were booked per day / week / month, how many cancelled, rebooked or did not show up, and how many are booked ahead? | Present / Explain (uncertainty from cancellations) |
+| Booking slots heatmap (time of day × weekday) | Which time slots are rarely booked or often left free, so they could be moved or removed (the client's "8 o'clock slot" question, 4.7.2)? Being reworked in the sketches `docs/sketches/slot-heatmap-sketches.html` and `slot-heatmap-v1-colours.html`: V1a answers "how many donors are booked in each slot?", V1b "how many places are left free in each slot?", normalised per 5-minute slot offered. | Explore / Present |
+
+**Explore** (stays in the app, not shown to the client, 4.7.5)
+
+| Part | Question it answers | Task (2.3) |
+|---|---|---|
+| Week rhythm, one line per week | Is there a weekly rhythm in stock, used, donated or cancelled (which weekdays are high or low), and is it the same from week to week? | Explore |
+| Week rhythm, every week (heatmap) | Which weeks broke the usual weekly pattern? | Explore |
+| Calendar (every day vs its 3-month average) | Which days or stretches were unusually high or low compared with the months around them (waves, holidays, gaps)? | Explore |
+| Numbers dropdown (`ExploreNumbers`) | What are the exact values at the position I hover or pin on the Explore charts, and how do they compare with the typical value? | Present (exact values) |
+
+`[OPEN]` HJ asked whether exploration is a task the client actually wants (4.7.2). If not, the Explore and Compatibility rows above have no client question yet and need one, or the views are dropped.
 
 ---
 

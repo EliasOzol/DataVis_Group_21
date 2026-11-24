@@ -31,7 +31,19 @@ interface Props {
   hint?: string;
   /** types that are below desired on >= 90 % of days in the last 12 months (hollow ▼ when below) */
   usuallyBelow?: ReadonlySet<BloodType>;
+  /** usual range per type as % of desired (p25–p75 of the last 12 months): shaded band (Option A sketch) */
+  usualRange?: Partial<Record<BloodType, [number, number]>>;
 }
+
+/** legend hover texts: what each mark means [user, 2026-11-24] */
+const TIP = {
+  desired: "The stock the blood bank aims to keep of each type. The dashed ring is 100 %: a point on the ring has exactly the desired stock.",
+  below: "Stock is under the desired level for this type (under 100 %). The further in from the dashed ring, the bigger the shortfall.",
+  usuallyBelow: "Below desired now, but that is normal for this type: it was below desired on at least 90 % of the days in the last 12 months.",
+  above: "Stock is over the desired level for this type (over 100 %).",
+  at: "Stock is exactly at the desired level (rounds to 100 %).",
+  usual: "The shaded band shows where each type's stock normally is: the middle 50 % of the days in the last 12 months. Outside the band = unusually high or low for that type.",
+} as const;
 
 const SIZE = 340;
 const R = 108;
@@ -42,7 +54,7 @@ const RING_STEPS = [50, 100, 150, 200, 300, 400];
 /** A single click waits this long, so a double-click can cancel it (no jump before a show/hide). */
 const DOUBLE_CLICK_MS = 250;
 
-export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel, title, basis, cap = Infinity, usuallyBelow }: Props) {
+export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel, title, basis, cap = Infinity, usuallyBelow, usualRange }: Props) {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (pending.current) clearTimeout(pending.current); }, []);
   const click = (bt: BloodType) => {
@@ -70,6 +82,17 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
     lineRadial<number>().angle((a) => a).radius(r(pct)).curve(curveLinearClosed)(
       Array.from({ length: 64 }, (_, i) => (2 * Math.PI * i) / 64),
     ) ?? "";
+  /** usual band: a closed ribbon between the p25 and p75 polygons (even-odd fill); only when every type has a range */
+  const usualOf = (v: RadarValue) => usualRange?.[v.bloodType];
+  const band = values.length > 0 && values.every((v) => usualOf(v)) ? (() => {
+    const pt = (i: number, pct: number) => {
+      const a = angle(i) - Math.PI / 2;
+      return `${(Math.cos(a) * r(pct)).toFixed(1)},${(Math.sin(a) * r(pct)).toFixed(1)}`;
+    };
+    const outer = values.map((v, i) => `${i ? "L" : "M"}${pt(i, usualOf(v)![1])}`).join("");
+    const inner = values.map((v, i) => `${i ? "L" : "M"}${pt(i, usualOf(v)![0])}`).join("");
+    return `${outer}Z${inner}Z`;
+  })() : null;
 
   return (
     <div className="card">
@@ -91,6 +114,7 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
             const a = angle(i) - Math.PI / 2;
             return <line key={i} x2={Math.cos(a) * R} y2={Math.sin(a) * R} stroke="var(--grid)" />;
           })}
+          {band && <path d={band} fill="var(--usual)" fillRule="evenodd" stroke="none" />}
           {/* desired stock = 100 % ring, dashed (V5) */}
           <path d={ring(100)} fill="none" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth={1.3} />
           <path d={poly ?? ""} fill="var(--stock)" fillOpacity={0.12} stroke="var(--stock)" strokeWidth={2}
@@ -106,7 +130,9 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
             const lx = Math.cos(a) * (R + 30);
             const ly = Math.sin(a) * (R + 30);
             const on = selected.has(v.bloodType);
-            const pctText = v.pct === null ? "no data" : `${Math.round(v.pct)} % of desired${usualBelow ? ", usually below desired" : ""}`;
+            const ur = usualOf(v);
+            const usualText = ur ? `, usual ${Math.round(ur[0])}–${Math.round(ur[1])} %` : "";
+            const pctText = v.pct === null ? "no data" : `${Math.round(v.pct)} % of desired${usualText}${usualBelow ? ", usually below desired" : ""}`;
             const tx = lx;
             return (
               <g key={v.bloodType}>
@@ -118,7 +144,7 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
                   }}
                   tabIndex={0} role="button" aria-pressed={on}
                   aria-label={`${v.bloodType}: ${pctText}. ${on ? "Shown" : "Hidden"}. Click to open its weather report, double-click to ${on ? "hide" : "show"} it`}>
-                  <title>{`Click: open ${v.bloodType} · double-click: ${on ? "hide" : "show"} ${v.bloodType}`}</title>
+                  <title>{`${ur ? `${v.bloodType} usual range: ${Math.round(ur[0])}–${Math.round(ur[1])} % of desired\n` : ""}Click: open ${v.bloodType} · double-click: ${on ? "hide" : "show"} ${v.bloodType}`}</title>
                   {atDesired && (
                     <circle cx={Math.cos(a) * pr} cy={Math.sin(a) * pr} r={4.5} fill="var(--stock)" stroke="var(--surface)" strokeWidth={1.5} />
                   )}
@@ -147,16 +173,20 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
       {/* legend in two aligned columns: 3 left, 2 right; icons in a fixed-width slot (TEAM, 2026-11-17) */}
       <div className="legend radar-legend">
         <div>
-          <span className="key"><span className="ico"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.3" /></svg></span>desired (100 %)</span>
-          <span className="key"><span className="ico"><svg width="12" height="10"><path d="M0,1 L12,1 L6,10 Z" fill="var(--below)" /></svg></span>below desired</span>
+          <span className="key" tabIndex={0} data-tip={TIP.desired}><span className="ico"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.3" /></svg></span>desired (100 %)</span>
+          <span className="key" tabIndex={0} data-tip={TIP.below}><span className="ico"><svg width="12" height="10"><path d="M0,1 L12,1 L6,10 Z" fill="var(--below)" /></svg></span>below desired</span>
           {anyUsual && (
-            <span className="key" title="Below desired now, and below desired on at least 90 % of the days in the last 12 months">
+            <span className="key" tabIndex={0} data-tip={TIP.usuallyBelow}>
               <span className="ico"><svg width="12" height="10"><path d="M1,1.5 L11,1.5 L6,9 Z" fill="none" stroke="var(--below)" strokeWidth="1.5" /></svg></span>usually below</span>
           )}
         </div>
         <div>
-          <span className="key"><span className="ico"><svg width="12" height="10"><path d="M0,9 L12,9 L6,0 Z" fill="var(--above)" /></svg></span>above desired</span>
-          <span className="key"><span className="ico"><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--stock)" /></svg></span>at desired</span>
+          <span className="key" tabIndex={0} data-tip={TIP.above}><span className="ico"><svg width="12" height="10"><path d="M0,9 L12,9 L6,0 Z" fill="var(--above)" /></svg></span>above desired</span>
+          <span className="key" tabIndex={0} data-tip={TIP.at}><span className="ico"><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--stock)" /></svg></span>at desired</span>
+          {band && (
+            <span className="key" tabIndex={0} data-tip={TIP.usual}>
+              <span className="ico"><svg width="22" height="10"><rect width="22" height="10" fill="var(--usual)" /></svg></span>usual range</span>
+          )}
         </div>
       </div>
     </div>

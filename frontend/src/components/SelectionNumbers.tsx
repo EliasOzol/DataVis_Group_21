@@ -104,7 +104,7 @@ export function SelectionNumbers(p: Props) {
       <>
         <div className="tablewrap">
           <table className="nums">
-            <thead><tr><th>Period</th><th>Booked</th><th>Cancelled</th><th title="Cancelled ÷ (booked + cancelled)">% cancelled</th></tr></thead>
+            <thead><tr><th>Period</th><th title="forecast rows: booked">Attended</th><th>Cancelled</th><th title="Cancelled ÷ (attended + cancelled)">% cancelled</th></tr></thead>
             <tbody>
               {hist.map((b) => (
                 <tr key={b.start.getTime()} style={hoverStyle(b.start)}>
@@ -115,7 +115,7 @@ export function SelectionNumbers(p: Props) {
               {demo.map((b) => (
                 <tr key={`d${b.start.getTime()}`} className="fc" style={hoverStyle(b.start)}>
                   <td>{f(b.start)}</td><td>{b.booked}</td>
-                  <td>{Math.round(b.booked - b.hi)}–{Math.round(b.booked - b.lo)}</td><td>demo</td>
+                  <td>{Math.round(b.booked - b.hi)}–{Math.round(b.booked - b.lo)}</td><td>forecast</td>
                 </tr>
               ))}
             </tbody>

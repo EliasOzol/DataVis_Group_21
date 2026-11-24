@@ -48,7 +48,6 @@ export function DataTable(p: Props) {
   return (
     <div className="card">
       <h2>Numbers: {p.rangeLabel}</h2>
-      <p className="sub">Drag across a chart or click a period to zoom in on it. Italic = forecast. ~ = includes an estimated "&lt;5" value.</p>
       <div className="tablewrap">
         <table className="nums">
           <thead>
@@ -67,11 +66,11 @@ export function DataTable(p: Props) {
         </table>
         {bk.length > 0 && (
           <table className="nums" style={{ marginTop: 8 }}>
-            <thead><tr><th>Period</th><th>Bookings</th><th>Booked</th><th colSpan={3}>Cancelled</th></tr></thead>
+            <thead><tr><th>Period</th><th>Bookings</th><th title="forecast rows: booked">Attended</th><th colSpan={3}>Cancelled</th></tr></thead>
             <tbody>
               {bk.map((b) => (
                 <tr key={b.key} className={b.demo ? "fc" : undefined}>
-                  <td>{f(b.start)}</td><td>{b.demo ? "demo" : "all types"}</td><td>{b.booked}</td>
+                  <td>{f(b.start)}</td><td>{b.demo ? "forecast" : "all types"}</td><td>{b.booked}</td>
                   <td colSpan={3}>{b.cancelled}</td>
                 </tr>
               ))}

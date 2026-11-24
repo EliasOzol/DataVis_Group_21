@@ -1,17 +1,15 @@
 /**
- * One blood type's "weather report" in ONE window, like DMI's forecast chart
- * (temperature line + rain bars): stock as a line in the upper part, usage and
- * donations as grouped bars in the lower band, same time axis [TEAM idea].
- *
- * Two y-axes: stock (left) and units per period (right, bars only). Stock and bars are
- * OVERLAID in one plot [TEAM, 2026-11-16: must stay overlaid, a split into two parts was
- * undone]. The bars use only the lower part of the panel; the gridlines belong to the
- * stock (left) axis, the right axis has no gridlines.
+ * One blood type's "weather report": TWO charts in one box (SPEC 4.7.3, sketch A3 in
+ * docs/sketches/split-chart-sketches.html) [TEAM, 2026-11-23, after the TA feedback; replaces the
+ * overlaid DMI-style window of 4.6.32]. Stock on top, used / donated below, each on its own faint
+ * panel with a title and its own left y-axis and gridlines, so every mark has one axis to be read
+ * against. One time axis (the dates once, at the bottom) and one TimePanel, so hover, marking a
+ * range, zoom and the pop-ups work across both parts.
  */
 import { area, line, max, scaleLinear, type ScaleTime } from "d3";
 import { groupedBars, inRange, periodEnd } from "../data";
 import type { BloodType, FlowForecastPeriod, ForecastAccuracy, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
-import { TimePanel } from "./TimePanel";
+import { MARGIN, TimePanel } from "./TimePanel";
 import { YAxis } from "./YAxis";
 import { ZoomBar, type ZoomProps } from "./ZoomBar";
 
@@ -41,7 +39,18 @@ interface Props extends ZoomProps {
   onBrush: (r: TimeRange | null) => void;
 }
 
-const BAR_BAND = 0.38; // bars use the lower 38 % of the panel
+/**
+ * Split layout (sketch A3), in plot coordinates (0 = top of the TimePanel's inner area; the
+ * bars' baseline is the bottom, innerH). Panels have 12 px side padding (the title sits 12 px in
+ * from the panel edge), the title 18 px below the panel top, and 14 px of plain card between them.
+ */
+const CHART_H = 340;
+const PAD_BOTTOM = 10; // room under the date labels for the lower panel
+const SPLIT = {
+  p1Top: -6, sTitle: 12, sTop: 30, sBase: 158, // stock part
+  p2Top: 184, bTitle: 202, bTop: 218, // used / donated part (bottom = innerH)
+};
+const PANEL_INSET = 4; // panel edge from the svg edge
 
 export const Swatch = ({ c, hatch }: { c: string; hatch?: string }) => (
   <svg width="9" height="9" style={{ marginRight: 4, verticalAlign: "-1px" }} aria-hidden="true">
@@ -181,12 +190,18 @@ export function TypeRow(p: Props) {
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
         onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip} rangeTip={rangeTip}
         onZoomMarked={p.onZoomMarked} onClearMarked={p.onClearMarked}
-        height={230} label={`${p.bloodType}: stock, usage and donations`}>
+        height={CHART_H} padBottom={PAD_BOTTOM}
+        nowSegments={[[SPLIT.sTop - 8, SPLIT.sBase], [SPLIT.bTop - 8, CHART_H - MARGIN.top - MARGIN.bottom - PAD_BOTTOM]]}
+        label={`${p.bloodType}: stock, and used / donated`}>
         {(x, h) => {
           const x1 = x.range()[1] ?? 0;
-          const bandTop = h * (1 - BAR_BAND);
-          const y = scaleLinear().domain([0, stockMax * 1.08]).range([h, 0]).nice();
-          const yBar = scaleLinear().domain([0, flowMax]).range([h, bandTop]).nice();
+          const y = scaleLinear().domain([0, stockMax * 1.08]).range([SPLIT.sBase, SPLIT.sTop]).nice();
+          const yBar = scaleLinear().domain([0, flowMax]).range([h, SPLIT.bTop]).nice();
+          // panels run (almost) the full width of the svg, into the margins
+          const px = -MARGIN.left + PANEL_INSET;
+          const pw = x1 + MARGIN.left + MARGIN.right - 2 * PANEL_INSET;
+          const titleX = px + 12;
+          const titleStyle = { fill: "var(--ink)", fontSize: 11.5, fontWeight: 600 } as const;
           const recLine = line<TypePeriod>()
             .defined((d) => d.stock !== null)
             .x((d) => mid(x, d.start, p.granularity))
@@ -205,11 +220,11 @@ export function TypeRow(p: Props) {
           const bars = rec.map((r) => {
                 const [u, d] = groupedBars(x(r.start), x(periodEnd(r.start, p.granularity)), 2);
                 if (!u || !d) return null;
-                const rx = Math.min(2, u.w / 2);
+                // square tops, no rounded corners: the top edge is the value [user, 2026-11-23]
                 return (
                   <g key={r.start.getTime()}>
-                    <rect x={u.x} width={u.w} y={yBar(r.usage)} height={h - yBar(r.usage)} fill="var(--usage)" rx={rx} />
-                    <rect x={d.x} width={d.w} y={yBar(r.donations)} height={h - yBar(r.donations)} fill="var(--donations)" rx={rx} />
+                    <rect x={u.x} width={u.w} y={yBar(r.usage)} height={h - yBar(r.usage)} fill="var(--usage)" />
+                    <rect x={d.x} width={d.w} y={yBar(r.donations)} height={h - yBar(r.donations)} fill="var(--donations)" />
                   </g>
                 );
               });
@@ -233,10 +248,14 @@ export function TypeRow(p: Props) {
 
           return (
             <>
-              <YAxis y={y} width={x1} label="Stock" />
-              <YAxis y={yBar} width={x1} side="right" ticks={4} grid={false} />
-              {/* raised above the top tick value so it does not cover it (TEAM, 2026-11-16) */}
-              <text x={x1 + 6} y={bandTop - 12}>per {unit}</text>
+              {/* two faint panels with plain card between them (sketch A3) */}
+              <rect x={px} y={SPLIT.p1Top} width={pw} height={SPLIT.sBase + 14 - SPLIT.p1Top} rx={8} fill="var(--panel)" />
+              <rect x={px} y={SPLIT.p2Top} width={pw} height={h + 26 - SPLIT.p2Top} rx={8} fill="var(--panel)" />
+              <text x={titleX} y={SPLIT.sTitle} style={titleStyle}>Stock (units)</text>
+              <text x={titleX} y={SPLIT.bTitle} style={titleStyle}>Used · donated (units per {unit})</text>
+              <YAxis y={y} width={x1} />
+              <line x1={0} x2={x1} y1={SPLIT.sBase} y2={SPLIT.sBase} stroke="var(--axis)" />
+              <YAxis y={yBar} width={x1} ticks={3} />
               {bars}
               {fBars.length > 0 && <g filter="url(#blur-soft)" opacity={0.55}>{fBars}</g>}
               {/* desired stock: crisp dashed line, only use of dashes (V5) */}
