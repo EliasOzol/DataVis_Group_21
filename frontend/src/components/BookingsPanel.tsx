@@ -8,13 +8,14 @@
  * (Udeblevet), each in its own shade, not merged into one "cancelled".
  * "Booket" excludes them, so the whole bar = all bookings made for that day, split by what
  * happened to them (attended + each status); nothing is counted twice [TEAM, 2026-11-18].
- * Future: forecast (synthetic) bookings, softly blurred as one group (V3/V5); the expected
- * cancellations fade out above the bar, never one exact number (V4).
+ * Future [user, 2026-11-30; like used / donated in the Per blood type charts, was blurred]: its own
+ * "Forecast" panel after a white gap, grey bars, not coloured and not blurred: darker grey = booked,
+ * lighter grey on top = expected cancellations. A week / month around the data date is split at it.
  */
 import { max, scaleLinear } from "d3";
-import { groupedBars, inRange, periodEnd } from "../data";
+import { groupedBars, inRange, periodEnd, periodStart } from "../data";
 import { SHOWN_STATUSES, type BookingHistoryPeriod, type BookingPeriod, type Granularity, type ShownStatus, type TimeRange } from "../types";
-import { TimePanel } from "./TimePanel";
+import { MARGIN, TimePanel } from "./TimePanel";
 import { Swatch } from "./TypeRow";
 import { YAxis } from "./YAxis";
 import { ZoomBar, type ZoomProps } from "./ZoomBar";
@@ -42,12 +43,18 @@ export const STATUS: Record<ShownStatus, { label: string; color: string }> = {
   "Udeblevet": { label: "no-show", color: "var(--st-noshow)" },
 };
 
+const GAP = 22; // white gap between recorded and forecast, as in TypeRow
+const PLOT_TOP = 24; // room for the panel titles
+const PANEL_INSET = 4;
+
 const stackTotal = (d: BookingHistoryPeriod) => d.booked + SHOWN_STATUSES.reduce((s, st) => s + d.byStatus[st], 0);
 
 export function BookingsPanel(p: Props) {
   const hist = p.history.filter((d) => inRange(d.start, p.window));
   const demo = p.demo.filter((d) => inRange(d.start, p.window));
-  const yMax = max([...hist.map(stackTotal), ...demo.map((b) => 2 * b.booked - b.lo)]) ?? 1;
+  /** end of the data date: the gap sits here (same as TimePanel) */
+  const cutAt = periodEnd(periodStart(p.asOf, "day"), "day");
+  const yMax = max([...hist.map(stackTotal), ...demo.map((b) => 2 * b.booked - b.expected)]) ?? 1;
   const hk = p.hovered?.getTime();
   const hh = hk === undefined ? undefined : hist.find((b) => b.start.getTime() === hk);
   const hd = hk === undefined ? undefined : demo.find((b) => b.start.getTime() === hk);
@@ -124,29 +131,48 @@ export function BookingsPanel(p: Props) {
         {SHOWN_STATUSES.map((st) => (
           <span key={st} className="key" title={st}><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={STATUS[st].color} /></svg>{STATUS[st].label}</span>
         ))}
-        <span className="key"><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="var(--booked)" opacity="0.4" filter="url(#blur-soft)" /></svg>forecast</span>
+        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc)" /></svg>booked (forecast)</span>
+        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc-2)" /></svg>cancelled (forecast)</span>
       </div>
       <ZoomBar zoomLabel={p.zoomLabel} onZoomOut={p.onZoomOut} />
       <TimePanel width={p.width} window={p.window} granularity={p.granularity} asOf={p.asOf}
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
         onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip} rangeTip={rangeTip}
         onZoomMarked={p.onZoomMarked} onClearMarked={p.onClearMarked}
-        height={190} label={`Bookings: attended, with rebooked, cancelled, cancelled late and no-show on top, ${p.who}`}>
-        {(x, h) => {
-          const x1 = x.range()[1] ?? 0;
-          const y = scaleLinear().domain([0, yMax * 1.05]).range([h, 0]).nice();
+        height={216} padBottom={10} gap={GAP}
+        label={`Bookings: attended, with rebooked, cancelled, cancelled late and no-show on top, ${p.who}`}>
+        {(x, h, cut) => {
+          // right edge of the plot (the last range value: with a gap the scale has four)
+          const x1 = x.range().at(-1) ?? 0;
+          const y = scaleLinear().domain([0, yMax * 1.05]).range([h, PLOT_TOP]).nice();
+          /** x span of a period's recorded part (ends at the gap) and of its forecast part (starts after it) */
+          const recSpan = (st: Date): [number, number] => {
+            const b = x(periodEnd(st, p.granularity));
+            return [x(st), cut ? Math.min(b, cut[0]) : b];
+          };
+          const fcSpan = (st: Date): [number, number] => [cut ? Math.max(x(st), cut[1]) : x(st), x(periodEnd(st, p.granularity))];
+          // panels as in the Per blood type charts: recorded | forecast, white gap between
+          const pL = -MARGIN.left + PANEL_INSET;
+          const pR = x1 + MARGIN.right - PANEL_INSET;
+          const pSplit = cut ? [cut[0] + PANEL_INSET, cut[1] - PANEL_INSET] as const : null;
+          const pTop = -6;
+          const pBot = h + 26;
+          const titleStyle = { fill: "var(--ink)", fontSize: 11.5, fontWeight: 600 } as const;
           return (
             <>
-              <defs>
-                {/* demo: expected cancellations fade out upwards (uncertain, V4) */}
-                <linearGradient id="demo-cancel-fade" x1="0" y1="1" x2="0" y2="0">
-                  <stop offset="0" style={{ stopColor: "var(--st-cancelled)" }} stopOpacity={0.55} />
-                  <stop offset="1" style={{ stopColor: "var(--st-cancelled)" }} stopOpacity={0} />
-                </linearGradient>
-              </defs>
+              {pSplit ? (
+                <>
+                  <rect x={pL} y={pTop} width={pSplit[0] - pL} height={pBot - pTop} rx={8} fill="var(--panel)" />
+                  <rect x={pSplit[1]} y={pTop} width={pR - pSplit[1]} height={pBot - pTop} rx={8} fill="var(--panel)" />
+                </>
+              ) : <rect x={pL} y={pTop} width={pR - pL} height={pBot - pTop} rx={8} fill="var(--panel)" />}
+              <text x={pL + 12} y={12} style={titleStyle}>Bookings{cut ? " · recorded" : ""}</text>
+              {cut && x1 - cut[1] > 50 && <text x={cut[1] + 8} y={12} style={{ ...titleStyle, fill: "var(--muted)" }}>Forecast</text>}
               <YAxis y={y} width={x1} label="Bookings" />
+              {/* white gap between the two panels, over the gridlines */}
+              {pSplit && <rect x={pSplit[0]} width={pSplit[1] - pSplit[0]} y={pTop - 1} height={pBot - pTop + 2} fill="var(--surface)" />}
               {hist.map((d) => {
-                const [b] = groupedBars(x(d.start), x(periodEnd(d.start, p.granularity)), 1);
+                const [b] = groupedBars(...recSpan(d.start), 1);
                 if (!b) return null;
                 let base = d.booked;
                 return (
@@ -164,22 +190,19 @@ export function BookingsPanel(p: Props) {
                   </g>
                 );
               })}
-              {/* demo bars blurred as ONE group: blurring each thin bar on its own clipped the
-                  blur into a glitchy strip (TEAM, 2026-11-16) */}
-              <g filter="url(#blur-soft)" opacity={0.55}>
-                {demo.map((d) => {
-                  const [b] = groupedBars(x(d.start), x(periodEnd(d.start, p.granularity)), 1);
-                  if (!b) return null;
-                  const cancelHi = d.booked - d.lo; // most cancellations expected
-                  return (
-                    <g key={d.start.getTime()}>
-                      <rect x={b.x} width={b.w} y={y(d.booked)} height={h - y(d.booked)} fill="var(--booked)" />
-                      <rect x={b.x} width={b.w} y={y(d.booked + cancelHi)} height={Math.max(0, y(d.booked) - y(d.booked + cancelHi))}
-                        fill="url(#demo-cancel-fade)" />
-                    </g>
-                  );
-                })}
-              </g>
+              {/* forecast bookings: grey, not blurred [user, 2026-11-30]; darker = booked, lighter on top =
+                  expected cancellations (booked − expected attendance) */}
+              {demo.filter((d) => periodEnd(d.start, p.granularity) > cutAt).map((d) => {
+                const [b] = groupedBars(...fcSpan(d.start), 1);
+                if (!b) return null;
+                const cancel = Math.max(0, d.booked - d.expected);
+                return (
+                  <g key={d.start.getTime()}>
+                    <rect x={b.x} width={b.w} y={y(d.booked)} height={h - y(d.booked)} fill="var(--fc)" />
+                    <rect x={b.x} width={b.w} y={y(d.booked + cancel)} height={Math.max(0, y(d.booked) - y(d.booked + cancel))} fill="var(--fc-2)" />
+                  </g>
+                );
+              })}
             </>
           );
         }}

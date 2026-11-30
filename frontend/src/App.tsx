@@ -443,7 +443,7 @@ export function App({ data }: { data: DemoData }) {
               <button aria-pressed={view === "type"} onClick={() => { setView("type"); setSelection(null); }}>Per blood type</button>
               <button aria-pressed={view === "compat"} onClick={() => { setView("compat"); setSelection(null); }}>Compatibility</button>
               <button aria-pressed={view === "bookings"} onClick={() => { setView("bookings"); setSelection(null); }}>Bookings</button>
-              <button aria-pressed={view === "explore"} onClick={() => { setView("explore"); setSelection(null); }}>Explore</button>
+              {/* Explore button removed for now [user, 2026-11-30]; the Explore view code stays */}
             </div>
           </div>
           {/* Explore: Day = weekday circle, Week = 52 weeks, Month = 12 months, Season = 4 seasons
