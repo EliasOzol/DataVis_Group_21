@@ -155,15 +155,20 @@ export function CompatibilityRow(p: Props) {
             const b = x(periodEnd(st, p.granularity));
             return [x(st), cut ? Math.min(b, cut[0]) : b];
           };
-          const fcSpan = (st: Date): [number, number] => [cut ? Math.max(x(st), cut[1]) : x(st), x(periodEnd(st, p.granularity))];
+          // clamped to the plot: a month that runs past the window end stops at the edge [user, 2026-11-30]
+          const fcSpan = (st: Date): [number, number] => [cut ? Math.max(x(st), cut[1]) : x(st), Math.min(x1, x(periodEnd(st, p.granularity)))];
           const px = (r: Row) => { const [a, b] = recSpan(r.start); return (a + b) / 2; };
-          const fpx = (r: Row) => { const [a, b] = fcSpan(r.start); return (a + b) / 2; };
+          const fpx = (r: Row & { xx?: number }) => r.xx ?? (() => { const [a, b] = fcSpan(r.start); return (a + b) / 2; })();
           const fRows: Row[] = fc.map((f) => {
             const v = layers.map((d) => f.byDonor[d] ?? 0);
             const cum: number[] = [];
             v.reduce((s0, x0, i) => (cum[i] = s0 + x0), 0);
             return { start: f.start, est: true, v, cum };
           });
+          /** forecast rows to draw; ONE period (e.g. Month) is drawn across its span, not as a line */
+          const fDraw: (Row & { xx?: number })[] = fRows.length === 1
+            ? fcSpan(fRows[0]!.start).map((xx) => ({ ...fRows[0]!, xx }))
+            : fRows;
           // panels, as in the Per blood type charts: one per part, white gap between
           const pL = -MARGIN.left + PANEL_INSET;
           const pR = x1 + MARGIN.right - PANEL_INSET;
@@ -239,11 +244,11 @@ export function CompatibilityRow(p: Props) {
                 <>
                   {layers.map((bt, i) => (
                     <path key={`fc-${bt}`} fill={btColor(bt)} fillOpacity={0.28}
-                      d={area<Row>().x(fpx).y0((r) => y((r.cum[i] ?? 0) - (r.v[i] ?? 0))).y1((r) => y(r.cum[i] ?? 0))(fRows) ?? ""} />
+                      d={area<Row & { xx?: number }>().x(fpx).y0((r) => y((r.cum[i] ?? 0) - (r.v[i] ?? 0))).y1((r) => y(r.cum[i] ?? 0))(fDraw) ?? ""} />
                   ))}
                   {layers.map((bt, i) => (
                     <path key={`fct-${bt}`} fill="none" stroke={btColor(bt)} strokeWidth={1.6} strokeDasharray="1.5 3" strokeLinecap="round"
-                      d={line<Row>().x(fpx).y((r) => y(r.cum[i] ?? 0))(fRows) ?? ""} />
+                      d={line<Row & { xx?: number }>().x(fpx).y((r) => y(r.cum[i] ?? 0))(fDraw) ?? ""} />
                   ))}
                 </>
               )}

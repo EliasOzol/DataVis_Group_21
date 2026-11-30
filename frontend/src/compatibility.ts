@@ -332,8 +332,14 @@ export function compatRadarValues(
 const EPS = 1e-9;
 
 /**
- * Edmonds-Karp on source -> donor -> recipient -> sink (8 + 8 nodes).
- * Returns positive flows as [donor, recipient, units].
+ * Fixed donor order [user, 2026-11-30; was Edmonds-Karp max flow, which took whichever path it found
+ * first, so the donor that filled a group could swap from one day to the next, e.g. AB+ from A+ one
+ * day and from O+ the next, with the same total]. Now a min-cost max flow on
+ * source -> donor -> recipient -> sink (8 + 8 nodes): every donor -> recipient link costs the number
+ * of groups that donor can give to, so the most specific donors are used first and O- (gives to all 8)
+ * last; ties are broken by the fixed blood-type order. The amount each group gets is the same as
+ * before (the even levels decide it); only WHICH donor fills it is now fixed, so the stacked layers
+ * only change when the stock really changes. Returns positive flows as [donor, recipient, units].
  */
 function maxFlow(supply: Record<BloodType, number>, demand: Record<BloodType, number>):
   [BloodType, BloodType, number][] {
@@ -342,36 +348,48 @@ function maxFlow(supply: Record<BloodType, number>, demand: Record<BloodType, nu
   const T = 2 * n + 1;
   const size = 2 * n + 2;
   const cap = Array.from({ length: size }, () => new Array<number>(size).fill(0));
+  const cost = Array.from({ length: size }, () => new Array<number>(size).fill(0));
   const adj = Array.from({ length: size }, () => [] as number[]);
-  const link = (a: number, b: number, c: number) => {
+  const link = (a: number, b: number, c: number, w = 0) => {
     cap[a]![b] = c;
+    cost[a]![b] = w;
+    cost[b]![a] = -w;
     adj[a]!.push(b);
     adj[b]!.push(a);
   };
-  // most specific donors first: fewer possible recipients -> tried earlier
-  const donorOrder = BLOOD_TYPES.map((_, i) => i)
-    .sort((a, b) => recipientsOf(BLOOD_TYPES[b]!).length - recipientsOf(BLOOD_TYPES[a]!).length);
-  for (const i of donorOrder) link(S, i, supply[BLOOD_TYPES[i]!]);
+  BLOOD_TYPES.forEach((d, i) => link(S, i, Math.max(0, supply[d])));
   BLOOD_TYPES.forEach((r, j) => link(n + j, T, Math.max(0, demand[r])));
-  for (const i of donorOrder) {
+  BLOOD_TYPES.forEach((d, i) => {
+    // preference: specific donors cheap, universal ones expensive; tiny fixed tie-break by type order
+    const rank = recipientsOf(d).length;
     BLOOD_TYPES.forEach((r, j) => {
-      if (i !== j && canGive(BLOOD_TYPES[i]!, r)) link(i, n + j, Infinity);
+      if (i !== j && canGive(d, r)) link(i, n + j, Infinity, rank + 0.01 * i + 0.0001 * j);
     });
-  }
+  });
   const orig = cap.map((row) => [...row]);
+  // successive shortest paths (Bellman-Ford: the residual graph has negative costs)
   for (;;) {
+    const dist = new Array<number>(size).fill(Infinity);
     const prev = new Array<number>(size).fill(-1);
-    prev[S] = S;
-    const queue = [S];
-    while (queue.length && prev[T] === -1) {
-      const u = queue.shift()!;
-      for (const v of adj[u]!) {
-        if (prev[v] === -1 && cap[u]![v]! > EPS) { prev[v] = u; queue.push(v); }
+    dist[S] = 0;
+    for (let k = 0; k < size; k++) {
+      let changed = false;
+      for (let u = 0; u < size; u++) {
+        if (dist[u] === Infinity) continue;
+        for (const v of adj[u]!) {
+          if (cap[u]![v]! > EPS && dist[u]! + cost[u]![v]! < dist[v]! - 1e-12) {
+            dist[v] = dist[u]! + cost[u]![v]!;
+            prev[v] = u;
+            changed = true;
+          }
+        }
       }
+      if (!changed) break;
     }
     if (prev[T] === -1) break;
     let push = Infinity;
     for (let v = T; v !== S; v = prev[v]!) push = Math.min(push, cap[prev[v]!]![v]!);
+    if (!(push > EPS) || push === Infinity) break;
     for (let v = T; v !== S; v = prev[v]!) {
       cap[prev[v]!]![v]! -= push;
       cap[v]![prev[v]!]! += push;

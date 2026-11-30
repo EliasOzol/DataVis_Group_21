@@ -7,11 +7,12 @@
  * A Numbers / Percentage switch [user, 2026-11-24]. Both use the V1a layout of
  * docs/sketches/slot-heatmap-v1-colours.html: time of day as columns, weekdays as rows, a totals
  * column on the right and a totals row at the bottom.
- *  - Numbers (V1a + B4): booked donors in teal, free places in violet; light = few, dark = many.
- *    Cells = per 5-minute slot offered (so a half hour with only a few slot times is compared fairly).
- *    Totals are normalised the same way [user, 2026-11-30]: right column = whole day of that weekday,
- *    bottom row = that half hour over all weekdays. A Normalised / Not normalised switch [user,
- *    2026-11-30] shows plain counts instead: cell = per day, right = per day, bottom = per week.
+ *  - Numbers [user, 2026-11-30, docs/sketches/slot-heatmap-numbers.html]: three heatmaps of COUNTS,
+ *    one per question. Donors booked (teal) and cancellations (violet): where a meeting fits (few
+ *    booked, many cancellations). Places left free (steel blue, placeholder): where fewer times are
+ *    needed. Light = few, dark = many. No "per 5-minute slot" numbers any more (they meant nothing).
+ *    Always the average per day over the days of that weekday in the window (the totals switch was
+ *    removed, user 2026-11-30); right = a whole day, bottom = a week (Mon-Fri).
  *  - Percentage: how full each half hour is, booked ÷ (booked + free), in the same teal
  *    (was its own layout with weekdays as columns and half hours as rows; replaced, user 2026-11-24).
  * Pale cells / many free places are the slots that are rarely booked (the client's question: can a
@@ -92,10 +93,9 @@ function useSlotAgg(slots: BookingSlotDay[], window: TimeRange, asOf: Date): Agg
   }, [slots, window, asOf]);
 }
 
-/** the numbers behind one cell, in the pop-up of both modes */
+/** the numbers behind one cell, in the pop-up of both modes: per day and in total */
 function CellTip({ c, wd, min, n, x, y, flip, up }: { c: Cell | undefined; wd: number; min: number; n: number; x: number; y: number; flip: boolean; up: boolean }) {
-  const perDay = (v: number) => (n ? fmt(v / n) : "0");
-  const perSlot = (v: number) => (c && c.offered ? fmt(v / c.offered) : "0");
+  const both = (v: number) => `${n ? fmt(v / n) : "0"} per day · ${v} in total`;
   return (
     // flip = open to the left of the pointer (right edge); up = open above it (lower rows), so the
     // pop-up never hangs below the chart and makes the page taller [user, 2026-11-24]
@@ -106,9 +106,9 @@ function CellTip({ c, wd, min, n, x, y, flip, up }: { c: Cell | undefined; wd: n
       <div className="tip-h">{WEEKDAYS[wd]} {hhmm(min)}–{hhmm(min + 30)}</div>
       {!c || !offeredOf(c) ? <div className="muted">no slots offered</div> : (
         <dl>
-          <dt>Booked</dt><dd>{perSlot(c.booked)} per slot · {perDay(c.booked)} per day</dd>
-          <dt>Free</dt><dd>{perSlot(c.free)} per slot · {perDay(c.free)} per day</dd>
-          <dt>Cancelled</dt><dd>{perDay(c.cancelled)} per day</dd>
+          <dt>Booked</dt><dd>{both(c.booked)}</dd>
+          <dt>Cancelled</dt><dd>{both(c.cancelled)}</dd>
+          <dt>Free places</dt><dd>{both(c.free)}</dd>
           <dt>Full</dt><dd>{Math.round((100 * c.booked) / (c.booked + c.free))} %</dd>
           <dt className="muted">Offered on</dt><dd className="muted">{c.days} of {n} {WEEKDAY_LONG[wd]}</dd>
         </dl>
@@ -133,8 +133,9 @@ const ramp = (color: string) => (
 export function SlotHeatmap({ slots, window, asOf, width }: Props) {
   /** Numbers (booked + free heatmaps) or Percentage (how full) [user, 2026-11-24] */
   const [mode, setMode] = useState<"numbers" | "percent">("numbers");
-  /** Numbers: normalised (per 5-minute slot offered) or not (per day / per week) [user, 2026-11-30] */
-  const [norm, setNorm] = useState(true);
+  /** Numbers are always the average per day; the totals switch was removed: totals mostly reflect the
+   *  length of the time window, not how busy a slot is [user, 2026-11-30] */
+  const norm = true;
   const agg = useSlotAgg(slots, window, asOf);
   const { daysPerWeekday, first, last } = agg;
   const nDays = daysPerWeekday.reduce((a, b) => a + b, 0);
@@ -151,14 +152,6 @@ export function SlotHeatmap({ slots, window, asOf, width }: Props) {
           </p>
         </div>
         <div className="slot-switches">
-          {mode === "numbers" && (
-            <div className="seg small" role="group" aria-label="Normalised or not">
-              <button aria-pressed={norm} onClick={() => setNorm(true)}
-                title="Per 5-minute slot offered, so half hours with few slot times compare fairly">Normalised</button>
-              <button aria-pressed={!norm} onClick={() => setNorm(false)}
-                title="Plain counts: per day of that weekday; totals per day and per week">Not normalised</button>
-            </div>
-          )}
           <div className="seg small" role="group" aria-label="Show numbers or percentage">
             <button aria-pressed={mode === "numbers"} onClick={() => setMode("numbers")}>Numbers</button>
             <button aria-pressed={mode === "percent"} onClick={() => setMode("percent")}>Percentage</button>
@@ -168,11 +161,19 @@ export function SlotHeatmap({ slots, window, asOf, width }: Props) {
       {nDays > 0 && (mode === "numbers" ? (
         <>
           <CountHeatmap agg={agg} width={width} k="booked" color="var(--booked)" norm={norm}
-            title="How many donors are booked in each slot?" word="booked" />
-          <CountHeatmap agg={agg} width={width} k="free" color="var(--free-slot)" norm={norm}
-            title="How many places are left free in each slot?" word="free places" />
+            title="Donors booked" word="donors booked" />
+          <CountHeatmap agg={agg} width={width} k="cancelled" color="var(--cancel-slot)" norm={norm}
+            title="Cancellations" word="cancellations" />
+          <CountHeatmap agg={agg} width={width} k="free" color="var(--free-place)" norm={norm}
+            title="Places left free" word="places left free" />
         </>
-      ) : <PercentHeatmap agg={agg} width={width} />)}
+      ) : (
+        // Percentage: % full and the cancellation rate; "% free" is left out, it is 100 − % full [user, 2026-11-30]
+        <>
+          <PercentHeatmap agg={agg} width={width} />
+          <CancelRateHeatmap agg={agg} width={width} />
+        </>
+      ))}
     </>
   );
 }
@@ -275,49 +276,36 @@ function SlotGrid({ agg, width, color, title, sub, value, min: lo = 0, max, cell
 }
 
 /**
- * V1a (booked, teal) / B4 (free, violet), colour scaled to the largest cell.
- * Normalised: cell, right column (whole day) and bottom row (all weekdays) per 5-minute slot offered.
- * Not normalised [user, 2026-11-30]: cell = per day of that weekday, right = per day, bottom = per week.
+ * One count heatmap (booked / cancelled / free), colour scaled to the largest cell [user, 2026-11-30].
+ * Normalised: per day = the count divided by the days of that weekday in the window;
+ * right = a whole day, bottom = a week (the weekdays added up).
+ * Not normalised (the default): totals over the window; right = all those weekdays, bottom = all days.
  */
 function CountHeatmap({ agg, width, k, color, title, word, norm }: {
-  agg: Agg; width: number; k: "booked" | "free"; color: string; title: string; word: string;
-  /** false = plain counts per day, totals per day / per week [user, 2026-11-30] */
+  agg: Agg; width: number; k: "booked" | "cancelled" | "free"; color: string; title: string; word: string;
   norm: boolean;
 }) {
   const { cells, mins, daysPerWeekday } = agg;
   const cellOf = (wd: number, min: number) => cells.get(key(wd, min));
-  /** per day of that weekday in the window (not normalised) */
-  const perDay = (wd: number, min: number) => {
+  /** count of a cell: per day of that weekday (normalised) or the total in the window */
+  const count = (wd: number, min: number) => {
     const c = cellOf(wd, min);
-    return c && daysPerWeekday[wd] ? c[k] / daysPerWeekday[wd]! : 0;
+    if (!c) return 0;
+    return norm ? (daysPerWeekday[wd] ? c[k] / daysPerWeekday[wd]! : 0) : c[k];
   };
-  const value = (c: Cell | undefined, wd: number, min: number) =>
-    !c || !offeredOf(c) ? null : norm ? c[k] / Math.max(1, c.offered) : perDay(wd, min);
-  /** normalised totals: per 5-minute slot offered over a set of cells
-   *  (whole day of a weekday, or one half hour over all weekdays) */
-  const perSlot = (cs: (Cell | undefined)[]) => {
-    let v = 0;
-    let n = 0;
-    for (const c of cs) if (c && offeredOf(c)) { v += c[k]; n += c.offered; }
-    return n > 0 ? fmt(v / n) : "–";
-  };
+  const value = (c: Cell | undefined, wd: number, min: number) => (!c || !offeredOf(c) ? null : count(wd, min));
   const max = Math.max(0, ...mins.flatMap((min) => WEEKDAYS.map((_, wd) => value(cellOf(wd, min), wd, min) ?? 0))) || 1;
-  return norm ? (
-    <SlotGrid agg={agg} width={width} color={color} title={title}
-      sub={`Number in a cell = ${word} per 5-minute slot offered · right = whole day, bottom = all weekdays, also per slot`}
-      value={value} max={max} cellText={fmt} head="Whole day"
-      rowTotal={(wd) => perSlot(mins.map((min) => cellOf(wd, min)))}
-      bottomLabel="All days"
-      colTotal={(min) => perSlot(WEEKDAYS.map((_, wd) => cellOf(wd, min)))}
-      legend={<>few {ramp(color)} many · 0 – {fmt(max)} {word} per 5-minute slot · normalised</>} />
-  ) : (
-    <SlotGrid agg={agg} width={width} color={color} title={title}
-      sub={`Number in a cell = ${word} per day (average over that weekday in the window) · right = per day, bottom = per week`}
-      value={value} max={max} cellText={fmt} head="Per day"
-      rowTotal={(wd) => fmt(mins.reduce((s, min) => s + perDay(wd, min), 0))}
-      bottomLabel="Per week"
-      colTotal={(min) => fmt(WEEKDAYS.reduce((s, _, wd) => s + perDay(wd, min), 0))}
-      legend={<>few {ramp(color)} many · 0 – {fmt(max)} {word} per day · not normalised</>} />
+  const cellText = (v: number) => (norm ? v.toFixed(1) : String(Math.round(v)));
+  return (
+    <SlotGrid agg={agg} width={width} color={color} title={`${title} ${norm ? "per day" : "in the time window"}`}
+      sub={norm
+        ? `Number in a cell = ${word} in that half hour on an average day of that weekday · right = a whole day · bottom = a week`
+        : `Number in a cell = ${word} in that half hour, all days in the time window added up · right = all those weekdays · bottom = all days`}
+      value={value} max={max} cellText={cellText} head={norm ? "Per day" : "Total"}
+      rowTotal={(wd) => cellText(mins.reduce((s, min) => s + count(wd, min), 0))}
+      bottomLabel={norm ? "Per week" : "Total"}
+      colTotal={(min) => cellText(WEEKDAYS.reduce((s, _, wd) => s + count(wd, min), 0))}
+      legend={<>few {ramp(color)} many · 0 – {cellText(max)} {word} {norm ? "per day" : "in total"}</>} />
   );
 }
 
@@ -349,5 +337,39 @@ function PercentHeatmap({ agg, width }: { agg: Agg; width: number }) {
       bottomLabel="All days %"
       colTotal={(min) => pct(WEEKDAYS.map((_, wd) => cellOf(wd, min)))}
       legend={<>emptiest {Math.round(lo * 100)} % {ramp("var(--booked)")} {Math.round(hi * 100)} % fullest · colour spans the slots shown, not 0–100 %</>} />
+  );
+}
+
+/**
+ * Percentage: the cancellation rate per half hour, cancelled ÷ (booked + cancelled), i.e. the share of
+ * the bookings made for that half hour that were cancelled (cancelled, cancelled late, no-show)
+ * [user, 2026-11-30]. Colour from 0 % to the highest rate in view, in the cancellations' violet.
+ */
+function CancelRateHeatmap({ agg, width }: { agg: Agg; width: number }) {
+  const { cells, mins } = agg;
+  const cellOf = (wd: number, min: number) => cells.get(key(wd, min));
+  const rate = (c: Cell | undefined) => (c && c.booked + c.cancelled > 0 ? c.cancelled / (c.booked + c.cancelled) : null);
+  /** rate of a set of cells (whole day of a weekday, or one half hour over all weekdays) */
+  const pct = (cs: (Cell | undefined)[]) => {
+    let b = 0;
+    let x = 0;
+    for (const c of cs) if (c) { b += c.booked; x += c.cancelled; }
+    return b + x > 0 ? `${Math.round((100 * x) / (b + x))}` : "–";
+  };
+  const vals = mins.flatMap((min) => WEEKDAYS.flatMap((_, wd) => {
+    const c = cellOf(wd, min);
+    const r = c && offeredOf(c) ? rate(c) : null;
+    return r === null ? [] : [r];
+  }));
+  const hi = vals.length ? Math.max(...vals) : 1;
+  return (
+    <SlotGrid agg={agg} width={width} color="var(--cancel-slot)" title="How many bookings are cancelled?"
+      sub="Number in a cell = % of the bookings for that half hour that were cancelled (cancelled, cancelled late, no-show) · right = whole day, bottom = all weekdays"
+      value={(c) => (c && offeredOf(c) ? rate(c) : null)} min={0} max={hi}
+      cellText={(v) => `${Math.round(v * 100)}`} head="Whole day %"
+      rowTotal={(wd) => pct(mins.map((min) => cellOf(wd, min)))}
+      bottomLabel="All days %"
+      colTotal={(min) => pct(WEEKDAYS.map((_, wd) => cellOf(wd, min)))}
+      legend={<>0 % {ramp("var(--cancel-slot)")} {Math.round(hi * 100)} % cancelled</>} />
   );
 }

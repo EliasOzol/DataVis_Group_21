@@ -1,4 +1,4 @@
-import { quantile, utcDay, utcFormat } from "d3";
+import { quantile, utcDay, utcFormat, utcMonth } from "d3";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   aggregateBookingHistory, aggregateBookings, aggregateFlowForecast, aggregateForecast, aggregateType, bookedShare, bookingHistoryFor, dataStart, parseDate,
@@ -156,6 +156,8 @@ export function App({ data }: { data: DemoData }) {
   /** two-knob slider: the visible time window */
   /** one time window for all pages: it stays when switching between them [TEAM, 2026-11-13] */
   const [range, setRange] = useState<TimeRange>(defaultRange);
+  /** set while Month has widened the window: the window before, and the widened one */
+  const monthWiden = useRef<{ before: TimeRange; wide: TimeRange } | null>(null);
   /** blood type to scroll to after a radar click */
   const [jumpTo, setJumpTo] = useState<BloodType | null>(null);
   const [flash, setFlash] = useState<BloodType | null>(null);
@@ -327,18 +329,7 @@ export function App({ data }: { data: DemoData }) {
   };
   /** true when a chart is zoomed in at day level while the page shows weeks / months */
   const drilled = (k: ChartKey) => (zoomOf(k)?.granularity ?? granularity) !== granularity;
-  /** legend: measured typical error of the forecast, 1 day and the last day ahead, as % of desired,
-   *  averaged over the blood types (backtest, SPEC 4.6.45 / 4.6.48) */
-  const accuracyText = useMemo(() => {
-    const at = (pick: (a: NonNullable<DemoData["types"][BloodType]["forecastAccuracy"]>) => { mae: number; h: number } | undefined) => {
-      const v = BLOOD_TYPES.flatMap((bt) => { const a = data.types[bt].forecastAccuracy; const x = a && pick(a);
-        return x ? [{ p: (100 * x.mae) / data.types[bt].desired, h: x.h }] : []; });
-      return v.length ? { p: v.reduce((s, x) => s + x.p, 0) / v.length, h: v[0]!.h } : null;
-    };
-    const first = at((a) => a[0]);
-    const last = at((a) => a.at(-1));
-    return first && last ? ` · typical error ${Math.round(first.p)} % (${first.h} day) to ${Math.round(last.p)} % (${last.h} days) of desired` : "";
-  }, [data]);
+  // legend: the forecast's typical-error text was removed, the key is just "stock (forecast)" [user, 2026-11-30]
   /** zoom chart `k` to the marked range; one marked week / month opens its days (drill-down, 4.6.7) */
   const zoomToMarked = (k: ChartKey) => {
     if (!marked) return;
@@ -453,7 +444,26 @@ export function App({ data }: { data: DemoData }) {
             <div className="seg">
               {(["day", "week", "month"] as const).map((g) => (
                 <button key={g} aria-pressed={granularity === g}
-                  onClick={() => { setGranularity(g); setSelection(null); setHover(null); }}>
+                  onClick={() => {
+                    if (g === granularity) return;
+                    setGranularity(g); setSelection(null); setHover(null);
+                    // Month with a short window shows 1-2 months only: widen it to the last 3 months
+                    // (data month incl.) plus the forecast; a longer window stays [user, 2026-11-30]
+                    if (g === "month") {
+                      const from = utcMonth.offset(utcMonth.floor(asOf), -2);
+                      if (range[0] > from) {
+                        const wide: TimeRange = [from < start ? start : from, range[1]];
+                        monthWiden.current = { before: range, wide };
+                        setRange(wide);
+                      }
+                    } else if (monthWiden.current) {
+                      // back from Month to Day / Week: the window it had before (normally the latest
+                      // weeks), unless the window was moved while on Month [user, 2026-11-30]
+                      const { before, wide } = monthWiden.current;
+                      if (range[0].getTime() === wide[0].getTime() && range[1].getTime() === wide[1].getTime()) setRange(before);
+                      monthWiden.current = null;
+                    }
+                  }}>
                   {g[0]!.toUpperCase() + g.slice(1)}
                 </button>
               ))}
@@ -513,13 +523,14 @@ export function App({ data }: { data: DemoData }) {
           </div>
           ) : (
           <div className="legend card" style={{ padding: "8px 12px" }}>
+            {/* recorded first (stock, used, donated, desired, average), then the forecast [user, 2026-11-30] */}
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock{inclQuarantine ? " + quarantine" : ""}</span>
-            {/* forecast in grey, as its own part after a gap [user, 2026-11-30] */}
-            <span className="key"><svg width="22" height="12"><rect x="0.5" y="2.5" width="21" height="7" fill="var(--fc-band)" stroke="var(--fc)" strokeWidth="0.8" /></svg>forecast: stock probably in this range{accuracyText}</span>
-            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired</span>
-            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired</span>
+            <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
+            {/* forecast in grey, as its own part after a gap [user, 2026-11-30] */}
+            <span className="key"><svg width="22" height="12"><rect x="0.5" y="2.5" width="21" height="7" fill="var(--fc-band)" stroke="var(--fc)" strokeWidth="0.8" /></svg>stock (forecast)</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc)" /></svg>used (forecast)</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc-2)" /></svg>donated (forecast)</span>
           </div>
@@ -533,7 +544,7 @@ export function App({ data }: { data: DemoData }) {
           {view === "bookings" && (<>
             <BookingsPanel history={drilled({ chart: "bookings" }) ? historyDay : history}
               demo={drilled({ chart: "bookings" }) ? bookingsDay : bookings} {...panel({ chart: "bookings" })}
-              who={selected.size === BLOOD_TYPES.length ? "all blood types" : shownTypes.join(", ")} />
+              who={selected.size === BLOOD_TYPES.length ? "all blood types" : shownTypes.join(", ")} horizonEnd={end} />
             {data.bookingSlots && <SlotHeatmap slots={data.bookingSlots} window={range} asOf={asOf} width={chartW} />}
           </>)}
 

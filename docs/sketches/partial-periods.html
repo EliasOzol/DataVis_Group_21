@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partial Period Sketches</title>
+<!--
+  Test page [user, 2026-11-30], from the critique (docs/critique/README.md, issue 2): at Week / Month,
+  periods that are only partly in view, or split at the data date, look like real drops.
+  Now = the app today. A = mark partial bars ("3 of 7 days", outlined). B = every bar as an average
+  per day. C = trim the window to whole weeks (only the split at the data date stays partial, marked as in A).
+  Data: O−, used / donated per week, window 20 Aug – 14 Oct 2026, data up to 30 Sep, from demo-data.json.
+-->
+<style>
+:root{--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;--grid:#e1e0d9;--axis:#c3c2b7;--usage:#b45309;--donations:#007f73;--panel:rgba(11,11,11,.035);--card-b:#e1e0d9;--fc:#9a9992;--fc-2:#c9c8c1}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--axis:#383835;--usage:#e08a3c;--donations:#2bb3a3;--panel:rgba(255,255,255,.04);--card-b:#2c2c2a;--fc:#8d8c86;--fc-2:#5b5a56}}
+:root[data-theme="dark"]{--page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--axis:#383835;--usage:#e08a3c;--donations:#2bb3a3;--panel:rgba(255,255,255,.04);--card-b:#2c2c2a;--fc:#8d8c86;--fc-2:#5b5a56}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;padding:24px 16px}
+main{max-width:1100px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+.lead{color:var(--ink-2);margin:0 0 16px;max-width:820px}
+.card{background:var(--surface);border:1px solid var(--card-b);border-radius:10px;padding:14px 14px 10px;margin-bottom:18px}
+.card h2{font-size:15px;margin:0 0 4px}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+svg text{font-size:10.5px;fill:var(--muted)}
+.notes{margin:8px 0 0;padding-left:18px;color:var(--ink-2);font-size:12.5px}
+.notes li{margin:2px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Partial weeks: three ways to stop them looking like drops</h1>
+  <p class="lead">At Week view the week of 28 Sep has only 3 recorded days (the other 4 are forecast), and weeks at the edges of the time window are cut off. Their bars are lower than full weeks, which reads as "usage and donations fell". <b>Now</b> is the app today; <b>A</b>, <b>B</b> and <b>C</b> are options. O−, used / donated per week.</p>
+  <div id="cards"></div>
+</main>
+
+<script>
+// O−, per day: [date, used, donated] recorded (from 20 Aug) and forecast (1–14 Oct)
+const REC = [["2026-08-20",30,26],["2026-08-21",13,0],["2026-08-22",1,0],["2026-08-23",1,0],["2026-08-24",14,18],["2026-08-25",24,26],["2026-08-26",2,35],["2026-08-27",31,37],["2026-08-28",28,0],["2026-08-29",9,0],["2026-08-30",2,0],["2026-08-31",15,20],["2026-09-01",18,30],["2026-09-02",12,28],["2026-09-03",20,34],["2026-09-04",13,0],["2026-09-05",9,0],["2026-09-06",5,0],["2026-09-07",2,18],["2026-09-08",15,22],["2026-09-09",13,35],["2026-09-10",14,26],["2026-09-11",13,0],["2026-09-12",0,0],["2026-09-13",5,0],["2026-09-14",17,15],["2026-09-15",12,39],["2026-09-16",20,35],["2026-09-17",22,23],["2026-09-18",16,0],["2026-09-19",5,0],["2026-09-20",5,0],["2026-09-21",15,27],["2026-09-22",38,28],["2026-09-23",14,39],["2026-09-24",10,26],["2026-09-25",7,0],["2026-09-26",7,0],["2026-09-27",6,0],["2026-09-28",25,31],["2026-09-29",21,32],["2026-09-30",17,31]];
+const FC = [["2026-10-01",19.6,21.8],["2026-10-02",15.6,0],["2026-10-03",7,0],["2026-10-04",6.6,0],["2026-10-05",16.4,7.9],["2026-10-06",16.4,29.7],["2026-10-07",14.6,29.7],["2026-10-08",20.2,26.8],["2026-10-09",15.5,0],["2026-10-10",7.1,0],["2026-10-11",5.5,0],["2026-10-12",16.5,23.8],["2026-10-13",16.2,38.7],["2026-10-14",14.9,35.7]];
+const DAY = 86400000;
+const t = s => Date.parse(s+"T00:00:00Z");
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fmt = ms => { const d=new Date(ms); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
+const monday = ms => { const d=new Date(ms); return ms - ((d.getUTCDay()+6)%7)*DAY; };
+
+/** one bar group per week and part (recorded / forecast): days in view, sums */
+function weeks(rows, part){
+  const m = new Map();
+  for(const [d,u,dn] of rows){ const w=monday(t(d)); const g=m.get(w)??{week:w,part,days:0,used:0,donated:0,first:t(d),last:t(d)}; g.days++; g.used+=u; g.donated+=dn; g.last=t(d); m.set(w,g); }
+  return [...m.values()];
+}
+const ALL = [...weeks(REC,"rec"), ...weeks(FC,"fc")];
+const W0 = t("2026-08-20"), W1 = t("2026-10-15"), CUT = t("2026-10-01");
+
+const PROTOS = [
+  { id:"now", tag:"Now", title:"As in the app: partial weeks drawn like full weeks",
+    keep: g => g.week >= W0,               // the app drops a week that starts before the window
+    mark:false, perDay:false,
+    notes:["The week of 17 Aug is left out (it starts before the window), so the chart starts with a hole.",
+           "28 Sep (3 recorded days) and 12 Oct (3 forecast days) look like big drops."] },
+  { id:"A", tag:"A · mark partial bars", title:"Partial bars outlined, with \"3 of 7 days\" above them",
+    keep: () => true, mark:true, perDay:false,
+    notes:["Every week in the window is shown, also the cut-off ones (17 Aug: 4 of 7 days).",
+           "Partial bars: light fill with an outline, and the number of days above. Same unit everywhere (units per week).",
+           "Honest and simple; the bars are still lower, but the label says why."] },
+  { id:"B", tag:"B · average per day", title:"Every bar = average per day in that week (units per day)",
+    keep: () => true, mark:false, perDay:true,
+    notes:["Partial and full weeks are in the same unit, so heights compare directly.",
+           "Catch: donations only happen Mon–Thu. 28–30 Sep are all donation days, so its average is too high; 12–14 Oct too.",
+           "Also changes the y-axis unit from \"per week\" to \"per day\"."] },
+  { id:"C", tag:"C · whole weeks only (+ A at the split)", title:"Window trimmed to whole weeks; only the split at the data date stays partial",
+    keep: g => g.week >= W0 && g.week + 7*DAY <= W1 || (g.week <= CUT && CUT < g.week + 7*DAY),
+    mark:true, perDay:false,
+    notes:["The window snaps to Monday – Sunday, so no week is cut off at the edges (here: 24 Aug – 11 Oct).",
+           "The one week split at the data date (28 Sep: 3 recorded + 4 forecast days) is marked as in A.",
+           "Least to explain; the window moves a few days when you switch to Week."] },
+];
+
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, a, p){ const e=document.createElementNS(NS,tag); for(const k in a) if(a[k]!=null) e.setAttribute(k,a[k]); if(p) p.appendChild(e); return e; }
+function txt(p,x,y,s,st={},anchor){ const e=el("text",{x,y,"text-anchor":anchor},p); e.textContent=s; Object.assign(e.style,st); return e; }
+
+const W=1000, H=270, ML=48, MR=14, GAP=22, TOP=40, BASE=220;
+
+function chart(target, cfg){
+  const groups = ALL.filter(cfg.keep);
+  // time range shown: from the first shown day to the last
+  const from = Math.min(...groups.map(g => cfg.id==="C" ? g.week : Math.max(g.week, W0)));
+  const to = Math.max(...groups.map(g => cfg.id==="C" ? g.week+7*DAY : Math.min(g.week+7*DAY, W1)));
+  const span = (to-from)/DAY;
+  const px = (W-ML-MR-GAP)/span;
+  const X = ms => ML + (ms-from)/DAY*px + (ms >= CUT ? GAP : 0);
+  const val = (g,k) => cfg.perDay ? g[k]/g.days : g[k];
+  const max = cfg.perDay ? 40 : 150;
+  const yv = v => BASE - v/max*(BASE-TOP);
+  const svg = el("svg",{width:"100%",viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":cfg.title},target);
+
+  // panels recorded | forecast
+  const xc = X(CUT) - GAP;
+  el("rect",{x:4,y:6,width:xc+4-4,height:BASE+36,rx:8,fill:"var(--panel)"},svg);
+  el("rect",{x:xc+GAP-4,y:6,width:W-4-(xc+GAP-4),height:BASE+36,rx:8,fill:"var(--panel)"},svg);
+  txt(svg,16,24,`Used · donated (units per ${cfg.perDay ? "day, average" : "week"}) · recorded`,{fill:"var(--ink)",fontSize:"11.5px",fontWeight:600});
+  txt(svg,xc+GAP+8,24,"Forecast",{fill:"var(--muted)",fontSize:"11.5px",fontWeight:600});
+  const ticks = cfg.perDay ? [0,10,20,30,40] : [0,50,100,150];
+  [[ML,xc],[xc+GAP,W-MR]].forEach(([a,b],k)=>{
+    ticks.forEach(v=>{ el("line",{x1:a,x2:b,y1:yv(v),y2:yv(v),stroke:"var(--grid)"},svg); if(!k) txt(svg,a-5,yv(v)+3.5,v,{},"end"); });
+    el("line",{x1:a,x2:b,y1:BASE,y2:BASE,stroke:"var(--axis)"},svg);
+  });
+
+  for(const g of groups){
+    const s = Math.max(g.week, from, g.part==="fc" ? CUT : -Infinity);
+    const e = Math.min(g.week+7*DAY, to, g.part==="rec" ? CUT : Infinity);
+    const x0 = X(s) + (s===CUT && g.part==="fc" ? 0 : 0), x1 = X(e - 1) + px*(1) ;
+    const a = X(s), b = (g.part==="rec" && e===CUT) ? xc : X(e);
+    const w = b - a, bw = Math.min(28, w*0.36), cx = (a+b)/2;
+    const partial = g.days < 7;
+    const cols = g.part==="rec" ? ["var(--usage)","var(--donations)"] : ["var(--fc)","var(--fc-2)"];
+    ["used","donated"].forEach((k,i)=>{
+      const v = val(g,k), x = i ? cx+1 : cx-bw-1;
+      if(cfg.mark && partial){
+        el("rect",{x:x+0.7,y:yv(v)+0.7,width:bw-1.4,height:Math.max(0,BASE-yv(v)-1.4),fill:cols[i],"fill-opacity":0.25,stroke:cols[i],"stroke-width":1.4},svg);
+      } else el("rect",{x,y:yv(v),width:bw,height:BASE-yv(v),fill:cols[i]},svg);
+    });
+    if(cfg.mark && partial){
+      const top = Math.min(yv(val(g,"used")), yv(val(g,"donated")));
+      txt(svg,cx,top-6,`${g.days} of 7 days`,{fill:"var(--ink-2)",fontStyle:"italic",fontSize:"10px"},"middle");
+    }
+    if(cfg.perDay && partial) txt(svg,cx,Math.min(yv(val(g,"used")),yv(val(g,"donated")))-6,`${g.days} days`,{fill:"var(--muted)",fontSize:"10px"},"middle");
+    // date label: week start (or the first day shown)
+    txt(svg,cx,BASE+16,fmt(s),g.part==="fc"?{fontStyle:"italic"}:{},"middle");
+  }
+}
+
+const cards=document.getElementById("cards");
+for(const p of PROTOS){
+  const c=document.createElement("div"); c.className="card";
+  c.innerHTML=`<span class="tag">${p.tag}</span><h2>${p.title}</h2><div id="ch-${p.id}"></div>
+    <ul class="notes">${p.notes.map(n=>`<li>${n}</li>`).join("")}</ul>`;
+  cards.appendChild(c);
+  chart(document.getElementById(`ch-${p.id}`),p);
+}
+</script>
+</body>
+</html>

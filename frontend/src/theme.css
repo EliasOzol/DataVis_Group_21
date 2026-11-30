@@ -69,7 +69,8 @@
   --usual: rgba(42, 120, 214, 0.16);
   /* Bookings view, free places in the slot heatmap: violet (B4 of slot-heatmap-v1-colours.html),
      apart from the booked teal (CVD dE 13.9) and the orange of "used" [user, 2026-11-24] */
-  --free-slot: #6a3d9a;
+  --cancel-slot: #6a3d9a; /* slot heatmap: cancellations (violet) */
+  --free-place: #4a6fa5; /* slot heatmap: free places, PLACEHOLDER steel blue [user, 2026-11-30] */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -106,7 +107,8 @@
     --typical: #d95926;
     --typical-band: rgba(217, 89, 38, 0.25);
     --usual: rgba(90, 160, 236, 0.2);
-    --free-slot: #a98bd8;
+    --cancel-slot: #a98bd8;
+    --free-place: #7f9fcf;
   }
 }
 

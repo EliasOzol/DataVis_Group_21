@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slot Heatmap Numbers</title>
+<!--
+  Test page [user, 2026-11-30]: what the numbers in the booking-slot heatmaps should say.
+  The colour is "% full" in every version (the user likes that); only the NUMBER in the cell changes.
+  Data: "Data booking_tid.csv" (read only), 20 Aug – 30 Sep 2026 (the app's default window, recorded days),
+  all blood types. Per weekday and half hour: average booked ("booket") and free ("ledig") places per day.
+  Mon–Thu: 6 days each in this window; no Fridays in it.
+-->
+<style>
+:root{--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;--grid:#e1e0d9;--card-b:#e1e0d9;--booked:#007f73;--free-slot:#7a5fc0;--free-place:#4a6fa5;--note:#f3f1ea}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--card-b:#2c2c2a;--booked:#2bb3a3;--free-slot:#a28be0;--free-place:#7f9fcf;--note:#232320}}
+:root[data-theme="dark"]{--page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--card-b:#2c2c2a;--booked:#2bb3a3;--free-slot:#a28be0;--free-place:#7f9fcf;--note:#232320}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif;padding:24px 16px}
+main{max-width:1180px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+.lead{color:var(--ink-2);margin:0 0 16px;max-width:860px}
+.card{background:var(--surface);border:1px solid var(--card-b);border-radius:10px;padding:14px 14px 12px;margin-bottom:18px;overflow-x:auto}
+.card h2{font-size:15px;margin:0 0 2px}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.sub{color:var(--ink-2);font-size:12.5px;margin:0 0 8px}
+.explain{background:var(--note);border-radius:10px;padding:14px 16px;margin-bottom:18px;max-width:900px}
+.explain h2{font-size:15px;margin:0 0 6px}
+.explain p{margin:6px 0}
+.explain table{border-collapse:collapse;font-size:13px;margin:8px 0}
+.explain td,.explain th{padding:3px 10px;text-align:right;border-bottom:1px solid var(--grid)}
+.explain td:first-child,.explain th:first-child{text-align:left}
+svg text{font-size:11px;fill:var(--muted)}
+.notes{margin:8px 0 0;padding-left:18px;color:var(--ink-2);font-size:12.5px}
+.notes li{margin:2px 0}
+.legend{font-size:12px;color:var(--ink-2);margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main>
+  <h1>Booking slots: what should the numbers say?</h1>
+  <p class="lead">The colour stays "% full" in every version below. Only the number written in each cell changes. First, what the data actually is.</p>
+
+  <div class="explain">
+    <h2>What is in the time-slot file?</h2>
+    <p>For every day and every <b>5-minute start time</b> (07:30, 07:35, 07:40 …) the file counts <b>places</b>: chairs a donor can be booked into. Each place is either <b>booked</b> ("booket") or <b>free</b> ("ledig"). A start time usually has 1–3 places, at busy times up to 16. (The file also lists cancelled, rebooked, no-show etc.; those are what happened to bookings, not places.)</p>
+    <p>The app groups the start times into <b>half hours</b> (6 start times each) and averages over the days in the time window. Example, <b>Thursday 08:00–08:30</b>, 6 Thursdays (20 Aug – 30 Sep):</p>
+    <table>
+      <tr><th></th><th>per Thursday</th></tr>
+      <tr><td>places booked</td><td>22.7</td></tr>
+      <tr><td>places left free</td><td>4.0</td></tr>
+      <tr><td>places offered (booked + free)</td><td>26.7</td></tr>
+      <tr><td><b>% full</b> (booked ÷ offered)</td><td><b>85 %</b></td></tr>
+    </table>
+    <p><b>Why "per slot" says nothing:</b> the app now writes <i>booked per 5-minute slot offered</i>: 22.7 booked ÷ 6 start times ≈ <b>3.8</b>. That is "on average 3.8 donors start at each 5-minute time", a number nobody plans with. It was meant to compare half hours that offer fewer start times fairly, but % full already does that.</p>
+    <p><b>Numbers that do mean something:</b> % full (how well used), <b>free places per day</b> (how many chairs stay empty, so what you could remove), and <b>booked of offered</b> (both counts at once).</p>
+  </div>
+
+  <div id="cards"></div>
+
+  <div class="explain" style="margin-top:28px">
+    <h2>Suggested: one chart per question, numbers as counts per day</h2>
+    <p>The Bookings slots answer two questions [user, 2026-11-30]. Every number below is a <b>count per day</b> (an average over the days of that weekday in the window), never "per 5-minute slot".</p>
+    <p><b>Q1 · Where does a meeting fit?</b> Where there are <b>few donors booked</b> and <b>many cancellations</b> (places that tend to free up). → shown as two charts, one above the other.</p>
+    <p><b>Q2 · Where do we need more / fewer times?</b> <b>Fewer:</b> many places left free. <b>More:</b> donors turned away or overbooked. The file has "Afvist" (rejected) and "overbooket" (overbooked) rows; <b>what they mean must be confirmed with the client</b> before we use them.</p>
+    <p>Cancelled = Aflyst + Sent aflyst + Udeblevet + Aflyst pga. udmelding (as the bookings bar chart). Rebooked ("Ombooket", "Sent ombooket") is left out: a rebooked donor still comes, just at another time.</p>
+  </div>
+  <div id="cards2"></div>
+</main>
+
+<script>
+// [weekday 0=Mon, minute of day, booked per day, free per day], 20 Aug – 30 Sep 2026, Mon–Thu (6 days each)
+const CELLS = [[0,420,1.5,0.5],[0,450,3.8,0.7],[0,480,9.8,2.7],[0,510,6.5,2.2],[0,540,7.5,1.2],[0,570,1.0,0.0],[0,600,7.5,0.7],[0,630,7.2,2.3],[0,660,11.0,4.2],[0,690,12.8,2.7],[0,720,2.8,0.5],[0,750,3.5,1.3],[0,780,13.2,3.0],[0,810,9.2,3.8],[0,840,12.7,2.3],[0,870,7.0,1.5],[0,900,3.3,0.8],[0,930,9.7,1.0],[0,960,4.3,1.3],[0,990,7.5,2.2],[0,1020,6.2,1.8],[0,1050,4.0,0.8],[0,1080,0.5,0.3],[0,1110,1.7,0.2],[0,1140,2.5,0.3],
+[1,420,1.8,0.2],[1,450,2.2,0.5],[1,480,7.0,1.2],[1,510,4.7,1.3],[1,540,7.3,1.5],[1,570,1.8,0.5],[1,600,9.7,1.2],[1,630,4.7,1.7],[1,660,9.0,2.7],[1,690,13.5,5.0],[1,720,6.8,3.5],[1,750,10.2,5.5],[1,780,9.3,3.3],[1,810,8.7,4.7],[1,840,18.5,3.3],[1,870,11.2,2.5],[1,900,13.8,1.8],[1,930,8.3,0.3],[1,960,15.7,2.7],[1,990,15.7,1.8],[1,1020,17.8,3.3],[1,1050,9.7,2.0],[1,1080,6.2,1.5],[1,1110,3.3,1.5],[1,1140,9.3,2.0],[1,1170,2.2,0.7],
+[2,420,0.7,0.3],[2,450,10.8,2.5],[2,480,16.8,4.7],[2,510,12.2,4.3],[2,540,10.8,4.0],[2,570,4.8,2.3],[2,600,14.8,5.0],[2,630,10.8,8.5],[2,660,15.7,9.0],[2,690,13.3,7.5],[2,720,6.2,1.8],[2,750,3.3,1.2],[2,780,14.5,6.7],[2,810,18.3,6.3],[2,840,15.5,3.2],[2,870,5.3,1.0],[2,900,5.8,1.2],[2,930,2.8,0.5],[2,960,7.5,1.0],[2,990,6.5,0.5],[2,1020,7.2,1.3],[2,1050,4.5,2.5],[2,1080,3.5,0.8],
+[3,420,3.8,0.8],[3,450,14.2,2.3],[3,480,22.7,4.0],[3,510,14.8,2.3],[3,540,15.8,2.3],[3,570,5.3,0.5],[3,600,18.0,3.0],[3,630,16.7,4.2],[3,660,17.2,8.3],[3,690,14.0,5.2],[3,720,3.2,0.7],[3,750,4.7,1.2],[3,780,17.0,3.8],[3,810,14.8,4.2],[3,840,17.2,4.2],[3,870,6.3,1.2],[3,900,1.3,0.3],[3,930,1.5,0.5],[3,960,0.8,0.2],[3,990,0.7,0.2],[3,1020,1.7,0.3],[3,1050,1.7,1.0],[3,1080,0.7,0.3]];
+const DAYS = ["Mon","Tue","Wed","Thu"];
+const MINS = [...new Set(CELLS.map(c=>c[1]))].sort((a,b)=>a-b);
+const cell = new Map(CELLS.map(c=>[`${c[0]}-${c[1]}`,{b:c[2],f:c[3]}]));
+const hhmm = m => `${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
+const full = c => c.b/(c.b+c.f);
+const vals = CELLS.filter(c=>c[2]+c[3]>0).map(c=>c[2]/(c[2]+c[3]));
+const LO = Math.min(...vals), HI = Math.max(...vals);
+const mix = f => `color-mix(in oklab, var(--booked) ${Math.round(6+Math.max(0,Math.min(1,f))*94)}%, var(--surface))`;
+const sum = (cs,k) => cs.reduce((s,c)=>s+(c?c[k]:0),0);
+
+const PROTOS = [
+  { id:"A", tag:"A · now (for comparison)", title:"Number = booked per 5-minute slot offered",
+    cellText: c => (c.b/6).toFixed(1), rowText: cs => (sum(cs,"b")/ (cs.filter(Boolean).length*6)).toFixed(1), head:"Whole day",
+    notes:["Thu 08:00 says 3.8: \"3.8 donors start at each 5-minute time\". Hard to act on.",
+           "(The app divides by the 5-minute times that actually had places; here simplified to 6.)"] },
+  { id:"B", tag:"B · % full", title:"Number = % full (the same as the colour)",
+    cellText: c => `${Math.round(100*full(c))}`, rowText: cs => `${Math.round(100*sum(cs,"b")/(sum(cs,"b")+sum(cs,"f")))} %`, head:"Whole day",
+    notes:["What the Percentage switch already shows. Number and colour say the same thing.",
+           "Hides size: a half hour with 2 places at 50 % looks as bad as one with 30 places at 50 %."] },
+  { id:"C", tag:"C · free places per day", title:"Colour = % full, number = places left free on a typical day",
+    // one decimal, never rounded down to "0" (that read as "nothing happened"); "full" = truly no free place
+    cellText: c => c.f === 0 ? "full" : c.f.toFixed(1), rowText: cs => sum(cs,"f").toFixed(0), head:"Free / day",
+    notes:["Answers the client's question directly: \"Wed 11:00: 9 empty chairs on a normal Wednesday\" → that half hour could lose places.",
+           "\"full\" = every place was booked. Small numbers like 0.2 are half hours with only about 1 place a day (early, late, Thursday afternoon).",
+           "Pale cell + big number = many wasted places; dark cell + small number = well used.",
+           "Row total = free places on a whole typical day."] },
+  { id:"D", tag:"D · booked of offered", title:"Colour = % full, number = booked / offered places per day",
+    cellText: c => `${Math.round(c.b)}/${Math.round(c.b+c.f)}`, rowText: cs => `${Math.round(sum(cs,"b"))}/${Math.round(sum(cs,"b")+sum(cs,"f"))}`, head:"Booked / offered",
+    notes:["Both counts in one: \"23/27\" = 23 of 27 places booked on a typical Thursday at 08:00.",
+           "Shows size and fullness together, but the cells get crowded (needs wider cells)."] },
+];
+
+const NS="http://www.w3.org/2000/svg";
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)if(a[k]!=null)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+function txt(p,x,y,s,st={},anchor){const e=el("text",{x,y,"text-anchor":anchor},p);e.textContent=s;Object.assign(e.style,st);return e;}
+
+function grid(target, cfg){
+  const cw = cfg.id==="D" ? 46 : 38, ch = 30, ml = 44, mt = 28, tw = 92;
+  const W = ml + MINS.length*cw + tw + 8, H = mt + ch*(DAYS.length+1) + 6;
+  const svg = el("svg",{width:W,height:H,role:"img","aria-label":cfg.title},target);
+  MINS.forEach((m,i)=>{ if(m%60===0) txt(svg,ml+i*cw+cw/2,mt-10,hhmm(m),{fill:"var(--ink)"},"middle"); else if(cw>40) txt(svg,ml+i*cw+cw/2,mt-10,hhmm(m),{},"middle"); });
+  txt(svg,ml+MINS.length*cw+tw/2,mt-10,cfg.head,{fill:"var(--ink)",fontWeight:600},"middle");
+  DAYS.forEach((d,wd)=>{
+    const y = mt+wd*ch;
+    txt(svg,ml-8,y+ch/2+4,d,{fill:"var(--ink-2)",fontWeight:600},"end");
+    const row = MINS.map(m=>cell.get(`${wd}-${m}`));
+    MINS.forEach((m,i)=>{
+      const c = row[i], x = ml+i*cw;
+      if(!c || c.b+c.f===0){ el("rect",{x:x+0.5,y:y+0.5,width:cw-2,height:ch-2,fill:"none",stroke:"var(--grid)","stroke-dasharray":"2 2"},svg); return; }
+      const f = (full(c)-LO)/(HI-LO);
+      el("rect",{x,y,width:cw-1,height:ch-1,fill:mix(f)},svg);
+      const t=txt(svg,x+(cw-1)/2,y+ch/2+4,cfg.cellText(c),{fill:f>0.55?"var(--surface)":"var(--ink)",fontSize:cfg.id==="D"?"10.5px":"11.5px"},"middle");
+      el("title",{},t).textContent = `${d} ${hhmm(m)}–${hhmm(m+30)}: ${c.b} booked + ${c.f} free = ${(c.b+c.f).toFixed(1)} places per day, ${Math.round(100*full(c))} % full`;
+    });
+    txt(svg,ml+MINS.length*cw+tw/2,y+ch/2+4,cfg.rowText(row),{fill:"var(--ink)",fontWeight:600},"middle");
+  });
+}
+
+const cards=document.getElementById("cards");
+for(const p of PROTOS){
+  const c=document.createElement("div"); c.className="card";
+  c.innerHTML=`<span class="tag">${p.tag}</span><h2>${p.title}</h2>
+    <p class="sub">Colour: % full, from emptiest (${Math.round(LO*100)} %) to fullest (${Math.round(HI*100)} %), as in the app. Hover a cell for all its numbers.</p>
+    <div id="g-${p.id}"></div><ul class="notes">${p.notes.map(n=>`<li>${n}</li>`).join("")}</ul>`;
+  cards.appendChild(c); grid(document.getElementById(`g-${p.id}`),p);
+}
+
+// ---------- Suggested: the two questions [user, 2026-11-30] ----------
+// [weekday, minute, booked, free, cancelled, rebooked, rejected ("Afvist"), overbooked] per day,
+// 20 Aug – 30 Sep 2026, from "Data booking_tid.csv" (read only)
+const ALL = [[0,420,1.5,0.5,0.3,0.8,0,0],[0,450,3.8,0.7,0.5,0.7,0,0],[0,480,9.8,2.7,2,3.2,0.2,1.2],[0,510,6.5,2.2,1,2,0,0],[0,540,7.5,1.2,1.5,2.2,0.3,0],[0,570,1,0,0.2,0,0,0],[0,600,7.5,0.7,1.5,1.7,0.2,0.3],[0,630,7.2,2.3,1,2.2,0.3,0.5],[0,660,11,4.2,2.5,2.7,0.8,0],[0,690,12.8,2.7,3.5,4.2,0.7,0.2],[0,720,2.8,0.5,1.3,0.5,0.3,0],[0,750,3.5,1.3,0.3,1,0.2,0],[0,780,13.2,3,3.2,3,0.3,0.3],[0,810,9.2,3.8,2.7,3.7,0.3,0],[0,840,12.7,2.3,4.5,3.2,0.2,0.7],[0,870,7,1.5,2.2,2.3,0.2,0],[0,900,3.3,0.8,1,1.2,0.2,0],[0,930,9.7,1,2.7,2.3,1,0],[0,960,4.3,1.3,1.7,1.3,0.2,0.3],[0,990,7.5,2.2,3,2.2,1,0],[0,1020,6.2,1.8,1.8,1.5,0.2,0.2],[0,1050,4,0.8,0.8,0.7,0,0],[0,1080,0.5,0.3,0.5,0.7,0.2,0],[0,1110,1.7,0.2,0.5,0,0,0.3],[0,1140,2.5,0.3,1.3,0.3,0,0],
+[1,420,1.8,0.2,0.2,0.3,0,0],[1,450,2.2,0.5,0.5,1.3,0.2,0],[1,480,7,1.2,1.7,2.2,0,0.8],[1,510,4.7,1.3,1.2,0.8,0,0.2],[1,540,7.3,1.5,3,1.3,0.8,0.3],[1,570,1.8,0.5,0.7,0.5,0.2,0],[1,600,9.7,1.2,2,1.3,0.5,1],[1,630,4.7,1.7,0.3,0.5,0.3,0.2],[1,660,9,2.7,1.8,1.2,0.5,0.3],[1,690,13.5,5,4.3,6.7,0.7,0],[1,720,6.8,3.5,2.2,2.3,0.3,0],[1,750,10.2,5.5,2,3,0.5,0],[1,780,9.3,3.3,3.2,3.7,0,0.2],[1,810,8.7,4.7,2.7,4.5,0.3,0.2],[1,840,18.5,3.3,4.7,5.5,0.7,0.3],[1,870,11.2,2.5,4,4.2,0.2,0.2],[1,900,13.8,1.8,3.8,6,1.2,0.2],[1,930,8.3,0.3,2.8,1.8,0,0],[1,960,15.7,2.7,6.2,7.7,1.2,0],[1,990,15.7,1.8,5.5,5.5,0,0],[1,1020,17.8,3.3,5.2,8,0.3,0],[1,1050,9.7,2,1.8,4.5,0.2,0],[1,1080,6.2,1.5,2.7,2.7,0.2,0],[1,1110,3.3,1.5,2,2.3,0,0],[1,1140,9.3,2,2.7,3.2,0.2,0],[1,1170,2.2,0.7,1.5,1.3,0,0],
+[2,420,0.7,0.3,0.2,0.2,0,0],[2,450,10.8,2.5,2.2,5.5,0.7,0.2],[2,480,16.8,4.7,4.5,7.8,1,0.2],[2,510,12.2,4.3,3.8,5.3,0.3,0],[2,540,10.8,4,4.2,4.8,0.8,0.2],[2,570,4.8,2.3,3,1.8,0,0.2],[2,600,14.8,5,4.2,4.3,0.3,0.2],[2,630,10.8,8.5,2.8,2.3,0.7,0],[2,660,15.7,9,4.7,5.8,1,0],[2,690,13.3,7.5,3,5.2,0.7,0.2],[2,720,6.2,1.8,0.8,1.7,0.8,0],[2,750,3.3,1.2,1.3,0.8,0.2,0],[2,780,14.5,6.7,2.5,4.7,0.7,0.3],[2,810,18.3,6.3,3.2,6.2,0.7,0.2],[2,840,15.5,3.2,7.2,9.3,0.5,0],[2,870,5.3,1,2.7,2,0,0],[2,900,5.8,1.2,1.5,1.3,0,0.2],[2,930,2.8,0.5,0.7,1.5,0.3,0],[2,960,7.5,1,1.8,2.2,0.5,0.5],[2,990,6.5,0.5,1.3,1.7,0.2,0],[2,1020,7.2,1.3,2.3,2.7,0.7,0.2],[2,1050,4.5,2.5,2.7,2.2,0.2,0],[2,1080,3.5,0.8,0.5,1,0,0.5],
+[3,420,3.8,0.8,0.8,0.7,0,0],[3,450,14.2,2.3,3.2,4.3,0.5,0],[3,480,22.7,4,7.8,6.8,0.7,0],[3,510,14.8,2.3,4.2,2.7,0.7,0],[3,540,15.8,2.3,5.5,4,1.2,0.5],[3,570,5.3,0.5,1.3,1.2,0.2,0],[3,600,18,3,2.8,5,1.2,0.2],[3,630,16.7,4.2,2.2,3,1.2,0.7],[3,660,17.2,8.3,5.8,4.7,0.7,0],[3,690,14,5.2,3.2,3.2,1,0],[3,720,3.2,0.7,0.7,1,0.2,0.2],[3,750,4.7,1.2,1.5,1.7,0,0],[3,780,17,3.8,5,5.3,0.8,0.3],[3,810,14.8,4.2,4.7,3.8,0.7,0.3],[3,840,17.2,4.2,8.3,7.5,1.3,0.2],[3,870,6.3,1.2,3,3.3,0.2,0.2],[3,900,1.3,0.3,0.5,0.3,0.2,0],[3,930,1.5,0.5,0.5,0.8,0,0],[3,960,0.8,0.2,0.2,0.7,0,0],[3,990,0.7,0.2,0.5,0,0.2,0],[3,1020,1.7,0.3,0.3,0.5,0,0],[3,1050,1.7,1,1.3,1.5,0.3,0],[3,1080,0.7,0.3,0.2,0.5,0,0]];
+const IDX = { b:2, f:3, c:4, r:5, x:6, o:7 };
+const rec = new Map(ALL.map(c=>[`${c[0]}-${c[1]}`,c]));
+const one = v => v.toFixed(1);
+
+/** one heatmap: colour and number = the same count per day (sequential: pale = few, dark = many) */
+function countGrid(target, { key, color, head, cellText, rowText }){
+  const cw = 40, ch = 30, ml = 44, mt = 28, tw = 74;
+  const W = ml + MINS.length*cw + tw + 8, H = mt + ch*DAYS.length + 6;
+  const max = Math.max(...ALL.map(c=>c[IDX[key]])) || 1;
+  const svg = el("svg",{width:W,height:H,role:"img","aria-label":head},target);
+  MINS.forEach((m,i)=>{ if(m%60===0) txt(svg,ml+i*cw+cw/2,mt-10,hhmm(m),{fill:"var(--ink)"},"middle"); });
+  txt(svg,ml+MINS.length*cw+tw/2,mt-10,head,{fill:"var(--ink)",fontWeight:600},"middle");
+  DAYS.forEach((d,wd)=>{
+    const y = mt+wd*ch; let tot = 0;
+    txt(svg,ml-8,y+ch/2+4,d,{fill:"var(--ink-2)",fontWeight:600},"end");
+    MINS.forEach((m,i)=>{
+      const c = rec.get(`${wd}-${m}`), x = ml+i*cw;
+      if(!c || c[2]+c[3]===0){ el("rect",{x:x+0.5,y:y+0.5,width:cw-2,height:ch-2,fill:"none",stroke:"var(--grid)","stroke-dasharray":"2 2"},svg); return; }
+      const v = c[IDX[key]], f = v/max; tot += v;
+      el("rect",{x,y,width:cw-1,height:ch-1,fill:`color-mix(in oklab, ${color} ${Math.round(6+f*94)}%, var(--surface))`},svg);
+      const t = txt(svg,x+(cw-1)/2,y+ch/2+4,(cellText??one)(v,c),{fill:f>0.55?"var(--surface)":"var(--ink)",fontSize:"11px"},"middle");
+      el("title",{},t).textContent = `${d} ${hhmm(m)}–${hhmm(m+30)} per day: ${c[2]} booked, ${c[3]} free, ${c[4]} cancelled, ${c[6]} rejected, ${c[7]} overbooked`;
+    });
+    txt(svg,ml+MINS.length*cw+tw/2,y+ch/2+4,(rowText??(v=>v.toFixed(0)))(tot),{fill:"var(--ink)",fontWeight:600},"middle");
+  });
+  const leg = document.createElement("div"); leg.className="legend";
+  leg.innerHTML = `few <svg width="130" height="10">${Array.from({length:13},(_,i)=>`<rect x="${i*10}" width="10" height="10" fill="color-mix(in oklab, ${color} ${Math.round(6+i/12*94)}%, var(--surface))"/>`).join("")}</svg> many · 0 – ${one(max)} per day`;
+  target.appendChild(leg);
+}
+
+const cards2 = document.getElementById("cards2");
+const card2 = (tag, title, sub, notes, draw) => {
+  const c=document.createElement("div"); c.className="card";
+  const id = "q"+Math.random().toString(36).slice(2,8);
+  c.innerHTML=`<span class="tag">${tag}</span><h2>${title}</h2><p class="sub">${sub}</p><div id="${id}"></div>
+    <ul class="notes">${notes.map(n=>`<li>${n}</li>`).join("")}</ul>`;
+  cards2.appendChild(c); draw(document.getElementById(id));
+};
+// Q1 as two charts, each with its own headline [user, 2026-11-30]; the one-chart version was dropped
+card2("Q1 · meeting", "Donors booked per day",
+  "Few booked = pale green: a quieter half hour for a meeting.",
+  ["Example: Mon 12:00 has 2.8 donors booked per day; Thu 08:00 has 22.7, a bad time for a meeting."],
+  t => countGrid(t,{key:"b",color:"var(--booked)",head:"Booked/day"}));
+card2("Q1 · meeting", "Cancellations per day",
+  "Many cancellations = dark violet [user, 2026-11-30: violet, not pink]: bookings in that half hour tend to free up. Read together with the chart above.",
+  ["Example: Mon 12:00 has 1.3 cancellations per day on top of its 2.8 booked; Thu 08:00 has 7.8, but with 22.7 booked it stays busy."],
+  t => countGrid(t,{key:"c",color:"var(--free-slot)",head:"Cancelled/day"}));
+card2("Q2 · fewer times", "Places left free per day",
+  "Many free places = the half hour offers more than donors book: a candidate for fewer times.",
+  ["Wed 11:00: 9.0 empty places on a normal Wednesday; Wed 10:30: 8.5. Those are the first places to cut.",
+   "Row total = empty places on a whole typical day (Wed 76)."],
+  t => countGrid(t,{key:"f",color:"var(--free-place)",head:"Free/day"})); // placeholder steel blue, not violet (violet = cancelled) [user, 2026-11-30]
+card2("Q2 · more times (to confirm with the client)", "Donors rejected (\"Afvist\") per day",
+  "If \"Afvist\" means a donor wanted that time but was turned away, dark cells are where more times are needed.",
+  ["Mostly under 1 per day; highest Thu 14:00 (1.3), then Tue 15:00, Tue 16:00 and Thu 09:00 – 10:30 (1.2).",
+   "\"overbooket\" (overbooked) is even rarer (max 1.2 per day, Mon 08:00), so it is left out here.",
+   "Ask the client first: rejected for being full, or for medical reasons? Only the first means \"add times\"."],
+  t => countGrid(t,{key:"x",color:"#c0570f",head:"Rejected/day",rowText:v=>v.toFixed(1)}));
+</script>
+</body>
+</html>

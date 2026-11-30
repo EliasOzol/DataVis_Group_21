@@ -11,7 +11,7 @@
  * is not read as fact. Stock ahead = only the grey range, no middle line (sketch D); used / donated ahead =
  * grey bars, darker = used, lighter = donated (sketch B). The forecast pop-up has no accuracy info box.
  */
-import { area, line, max, scaleLinear } from "d3";
+import { area, line, max, scaleLinear, utcDay } from "d3";
 import { groupedBars, inRange, periodEnd, periodStart } from "../data";
 import type { BloodType, FlowForecastPeriod, ForecastAccuracy, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
 import { MARGIN, TimePanel } from "./TimePanel";
@@ -78,15 +78,29 @@ export function refLabelY(yDes: number, yAvg: number | null): { des: number; avg
 
 
 export function TypeRow(p: Props) {
-  const rec = p.recorded.filter((r) => inRange(r.start, p.window));
-  const fc = p.forecast.filter((r) => inRange(r.start, p.window));
-  const ff = (p.flowForecast ?? []).filter((r) => inRange(r.start, p.window));
+  // periods that overlap the window, also one that starts before it (drawn cut at the left edge),
+  // so a week / month view does not start with a hole [user, 2026-11-30]
+  const overlaps = (s: Date) => periodEnd(s, p.granularity) > p.window[0] && s < p.window[1];
+  const rec = p.recorded.filter((r) => overlaps(r.start));
+  const fc = p.forecast.filter((r) => overlaps(r.start));
+  const ff = (p.flowForecast ?? []).filter((r) => overlaps(r.start));
   const lastAll = p.recorded.filter((r) => r.stock !== null).at(-1);
   const hoverRec = p.hovered ? rec.find((r) => r.start.getTime() === p.hovered!.getTime()) : undefined;
   const hoverFc = p.hovered ? fc.find((r) => r.start.getTime() === p.hovered!.getTime()) : undefined;
   const below = lastAll?.stock != null && lastAll.stock < p.desired;
   /** end of the data date: the gap sits here (same as TimePanel); a week / month around it is split */
   const cutAt = periodEnd(periodStart(p.asOf, "day"), "day");
+  /** Week / Month: bars stay TOTALS per period (not averages: misleading, user 2026-11-30); a period
+   *  with fewer days (the week of the data date, split in a recorded and a forecast part; the last
+   *  forecast week) says "3 days" above its bars, so its lower bars are explained [user, 2026-11-30] */
+  const perDay = p.granularity !== "day";
+  const fcEndAt = p.forecast.length ? utcDay.offset(p.forecast.at(-1)!.through, 1) : cutAt;
+  const fullDays = (s: Date) => utcDay.count(s, periodEnd(s, p.granularity));
+  const recDays = (s: Date) => Math.max(1, utcDay.count(s, new Date(Math.min(periodEnd(s, p.granularity).getTime(), cutAt.getTime()))));
+  const fcDays = (s: Date) => Math.max(1, utcDay.count(new Date(Math.max(s.getTime(), cutAt.getTime())),
+    new Date(Math.min(periodEnd(s, p.granularity).getTime(), fcEndAt.getTime()))));
+  const recV = (r: TypePeriod, k: "usage" | "donations") => r[k];
+  const fcV = (f: FlowForecastPeriod, k: "usage" | "donations") => f[k];
 
   const stockMax = max([p.desired, p.average ?? 0, ...rec.map((r) => r.stock ?? 0), ...fc.map((f) => f.hi)]) ?? 1;
   const pct = (v: number) => `${Math.round((100 * v) / p.desired)} %`;
@@ -104,9 +118,11 @@ export function TypeRow(p: Props) {
         {r && r.stock !== null && <><dt>Stock</dt><dd>{r.stock}{r.stockEst ? " ~" : ""} · {pct(r.stock)}</dd></>}
         {r && <><dt><Swatch c="var(--usage)" />Used</dt><dd>{r.usage}{r.usageEst ? " ~" : ""}</dd></>}
         {r && <><dt><Swatch c="var(--donations)" />Donated</dt><dd>{r.donations}{r.donationsEst ? " ~" : ""}</dd></>}
+        {r && perDay && recDays(r.start) < fullDays(r.start) && <><dt className="muted">Days</dt><dd className="muted">{recDays(r.start)} of {fullDays(r.start)}</dd></>}
         {f && <><dt className="muted"><i>Stock probably</i></dt><dd className="muted"><i>{Math.round(f.lo)}–{Math.round(f.hi)}</i></dd></>}
         {fl && <><dt className="muted"><i><Swatch c="var(--fc)" />Used (forecast{r ? ", rest" : ""})</i></dt><dd className="muted"><i>{Math.round(fl.usageLo)}–{Math.round(fl.usageHi)}</i></dd></>}
         {fl && <><dt className="muted"><i><Swatch c="var(--fc-2)" />Donated (forecast{r ? ", rest" : ""})</i></dt><dd className="muted"><i>{Math.round(fl.donationsLo)}–{Math.round(fl.donationsHi)}</i></dd></>}
+        {fl && perDay && fcDays(fl.start) < fullDays(fl.start) && <><dt className="muted"><i>Forecast days</i></dt><dd className="muted"><i>{fcDays(fl.start)} of {fullDays(fl.start)}</i></dd></>}
         <dt>Desired</dt><dd>{p.desired}</dd>
       </dl>
     );
@@ -146,7 +162,7 @@ export function TypeRow(p: Props) {
     );
   };
   // recorded and forecast bars are never stacked (a split period has them on both sides of the gap)
-  const flowMax = max([...rec.flatMap((r) => [r.usage, r.donations]), ...ff.flatMap((f) => [f.usage, f.donations])]) ?? 1;
+  const flowMax = max([...rec.flatMap((r) => [recV(r, "usage"), recV(r, "donations")]), ...ff.flatMap((f) => [fcV(f, "usage"), fcV(f, "donations")])]) ?? 1;
   const unit = p.granularity === "day" ? "day" : p.granularity === "week" ? "week" : "month";
 
   let readout = `Stock ${lastAll?.stock ?? "–"} · desired ${p.desired}`;
@@ -197,10 +213,17 @@ export function TypeRow(p: Props) {
            *  only shows its recorded days left of the gap) [user, 2026-11-30] */
           const recSpan = (s: Date): [number, number] => {
             const b = x(periodEnd(s, p.granularity));
-            return [x(s), cut ? Math.min(b, cut[0]) : b];
+            return [Math.max(0, x(s)), cut ? Math.min(b, cut[0]) : b];
           };
+          /** "3 days" above a bar pair whose period part has fewer days than a full week / month */
+          const daysLabel = (span: [number, number], days: number, full: number, top: number, key: string, muted: boolean) =>
+            perDay && days < full ? (
+              <text key={key} x={(span[0] + span[1]) / 2} y={top - 5} textAnchor="middle"
+                style={{ fontSize: 10, fontStyle: "italic", fill: muted ? "var(--muted)" : "var(--ink-2)" }}>{days} {days === 1 ? "day" : "days"}</text>
+            ) : null;
           /** x span of a period's forecast part: starts right of the gap (the rest of a split period) */
-          const fcSpan = (s: Date): [number, number] => [cut ? Math.max(x(s), cut[1]) : x(s), x(periodEnd(s, p.granularity))];
+          // clamped to the plot: a month that runs past the window end stops at the edge [user, 2026-11-30]
+          const fcSpan = (s: Date): [number, number] => [cut ? Math.max(x(s), cut[1]) : x(s), Math.min(x1, x(periodEnd(s, p.granularity)))];
           const recLine = line<TypePeriod>()
             .defined((d) => d.stock !== null)
             .x((d) => { const [a, b] = recSpan(d.start); return (a + b) / 2; })
@@ -208,19 +231,27 @@ export function TypeRow(p: Props) {
           // Forecast as its own part, not joined to the last recorded point [user, 2026-11-30]
           const fcPts = fc.filter((f) => periodEnd(f.start, p.granularity) > cutAt);
           const fx = (d: { start: Date }) => { const [a, b] = fcSpan(d.start); return (a + b) / 2; };
-          const band = area<(typeof fcPts)[number]>().x(fx).y0((d) => y(d.lo)).y1((d) => y(d.hi));
+          /** points of the forecast range; ONE period (e.g. Month) is drawn across its span, not as a line */
+          const fcDraw = fcPts.length === 1
+            ? fcSpan(fcPts[0]!.start).map((xx) => ({ ...fcPts[0]!, xx }))
+            : fcPts.map((f) => ({ ...f, xx: fx(f) }));
+          const band = area<(typeof fcDraw)[number]>().x((d) => d.xx).y0((d) => y(d.lo)).y1((d) => y(d.hi));
           const yDes = y(p.desired);
           const ly = refLabelY(yDes, p.average === null ? null : y(p.average));
 
           // usage + donations always as bars (Bars / Lines switch removed, TEAM 2026-11-16)
           const bars = rec.map((r) => {
-                const [u, d] = groupedBars(...recSpan(r.start), 2);
+                const span = recSpan(r.start);
+                const [u, d] = groupedBars(...span, 2);
                 if (!u || !d) return null;
+                const vu = recV(r, "usage");
+                const vd = recV(r, "donations");
                 // square tops, no rounded corners: the top edge is the value [user, 2026-11-23]
                 return (
                   <g key={r.start.getTime()}>
-                    <rect x={u.x} width={u.w} y={yBar(r.usage)} height={h - yBar(r.usage)} fill="var(--usage)" />
-                    <rect x={d.x} width={d.w} y={yBar(r.donations)} height={h - yBar(r.donations)} fill="var(--donations)" />
+                    <rect x={u.x} width={u.w} y={yBar(vu)} height={h - yBar(vu)} fill="var(--usage)" />
+                    <rect x={d.x} width={d.w} y={yBar(vd)} height={h - yBar(vd)} fill="var(--donations)" />
+                    {daysLabel(span, recDays(r.start), fullDays(r.start), Math.min(yBar(vu), yBar(vd)), "n", false)}
                   </g>
                 );
               });
@@ -230,12 +261,16 @@ export function TypeRow(p: Props) {
           // the data date) shows its forecast rest here, right of the gap, not stacked on the recorded bar
           // [user, 2026-11-30: the stacked mix was confusing].
           const fBars = ff.map((f) => {
-            const [u, d] = groupedBars(...fcSpan(f.start), 2);
+            const span = fcSpan(f.start);
+            const [u, d] = groupedBars(...span, 2);
             if (!u || !d) return null;
+            const vu = fcV(f, "usage");
+            const vd = fcV(f, "donations");
             return (
               <g key={`f-${f.start.getTime()}`}>
-                <rect x={u.x} width={u.w} y={yBar(f.usage)} height={h - yBar(f.usage)} fill="var(--fc)" />
-                <rect x={d.x} width={d.w} y={yBar(f.donations)} height={h - yBar(f.donations)} fill="var(--fc-2)" />
+                <rect x={u.x} width={u.w} y={yBar(vu)} height={h - yBar(vu)} fill="var(--fc)" />
+                <rect x={d.x} width={d.w} y={yBar(vd)} height={h - yBar(vd)} fill="var(--fc-2)" />
+                {daysLabel(span, fcDays(f.start), fullDays(f.start), Math.min(yBar(vu), yBar(vd)), "n", true)}
               </g>
             );
           });
@@ -274,7 +309,7 @@ export function TypeRow(p: Props) {
               {pSplit && <rect x={pSplit[0]} width={pSplit[1] - pSplit[0]} y={SPLIT.p1Top - 1} height={h + 28 - SPLIT.p1Top} fill="var(--surface)" />}
               {/* forecast stock: only the grey range where it will probably be, no middle line (sketch D) */}
               {fcPts.length > 0 && (
-                <path d={band(fcPts) ?? ""} fill="var(--fc-band)" stroke="var(--fc)" strokeWidth={0.8} />
+                <path d={band(fcDraw) ?? ""} fill="var(--fc-band)" stroke="var(--fc)" strokeWidth={0.8} />
               )}
               {/* stock line on top, with a surface halo so it stays readable over bars */}
               <path d={recLine(rec) ?? ""} fill="none" stroke="var(--surface)" strokeWidth={5} />

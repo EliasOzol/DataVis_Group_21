@@ -12,7 +12,7 @@
  * "Forecast" panel after a white gap, grey bars, not coloured and not blurred: darker grey = booked,
  * lighter grey on top = expected cancellations. A week / month around the data date is split at it.
  */
-import { max, scaleLinear } from "d3";
+import { max, scaleLinear, utcDay } from "d3";
 import { groupedBars, inRange, periodEnd, periodStart } from "../data";
 import { SHOWN_STATUSES, type BookingHistoryPeriod, type BookingPeriod, type Granularity, type ShownStatus, type TimeRange } from "../types";
 import { MARGIN, TimePanel } from "./TimePanel";
@@ -33,6 +33,8 @@ interface Props extends ZoomProps {
   onBrush: (r: TimeRange | null) => void;
   /** which blood types the bars add up, e.g. "all blood types" or "O-, O+" */
   who: string;
+  /** day after the last forecast booking day (for the days of a forecast period) */
+  horizonEnd: Date;
 }
 
 /** label and colour token per status (theme.css), bottom → top */
@@ -50,11 +52,22 @@ const PANEL_INSET = 4;
 const stackTotal = (d: BookingHistoryPeriod) => d.booked + SHOWN_STATUSES.reduce((s, st) => s + d.byStatus[st], 0);
 
 export function BookingsPanel(p: Props) {
-  const hist = p.history.filter((d) => inRange(d.start, p.window));
-  const demo = p.demo.filter((d) => inRange(d.start, p.window));
+  // periods that overlap the window, also one that starts before it (cut at the left edge) [user, 2026-11-30]
+  const overlaps = (s: Date) => periodEnd(s, p.granularity) > p.window[0] && s < p.window[1];
+  const hist = p.history.filter((d) => overlaps(d.start));
+  const demo = p.demo.filter((d) => overlaps(d.start));
   /** end of the data date: the gap sits here (same as TimePanel) */
   const cutAt = periodEnd(periodStart(p.asOf, "day"), "day");
-  const yMax = max([...hist.map(stackTotal), ...demo.map((b) => 2 * b.booked - b.expected)]) ?? 1;
+  /** Week / Month: bars stay TOTALS per period (not averages: misleading, user 2026-11-30); a period
+   *  with fewer days says "3 days" above its bar, so its lower bar is explained [user, 2026-11-30] */
+  const perDay = p.granularity !== "day";
+  const fullDays = (s: Date) => utcDay.count(s, periodEnd(s, p.granularity));
+  const recDays = (s: Date) => Math.max(1, utcDay.count(s, new Date(Math.min(periodEnd(s, p.granularity).getTime(), cutAt.getTime()))));
+  const fcDays = (s: Date) => Math.max(1, utcDay.count(new Date(Math.max(s.getTime(), cutAt.getTime())),
+    new Date(Math.min(periodEnd(s, p.granularity).getTime(), p.horizonEnd.getTime()))));
+  const kRec = (_s: Date) => 1;
+  const kFc = (_s: Date) => 1;
+  const yMax = max([...hist.map((d) => stackTotal(d) * kRec(d.start)), ...demo.map((b) => (2 * b.booked - b.expected) * kFc(b.start))]) ?? 1;
   const hk = p.hovered?.getTime();
   const hh = hk === undefined ? undefined : hist.find((b) => b.start.getTime() === hk);
   const hd = hk === undefined ? undefined : demo.find((b) => b.start.getTime() === hk);
@@ -148,9 +161,16 @@ export function BookingsPanel(p: Props) {
           /** x span of a period's recorded part (ends at the gap) and of its forecast part (starts after it) */
           const recSpan = (st: Date): [number, number] => {
             const b = x(periodEnd(st, p.granularity));
-            return [x(st), cut ? Math.min(b, cut[0]) : b];
+            return [Math.max(0, x(st)), cut ? Math.min(b, cut[0]) : b];
           };
-          const fcSpan = (st: Date): [number, number] => [cut ? Math.max(x(st), cut[1]) : x(st), x(periodEnd(st, p.granularity))];
+          /** "3 days" above a bar whose period part has fewer days than a full week / month */
+          const daysLabel = (b: { x: number; w: number }, days: number, full: number, top: number, muted: boolean) =>
+            perDay && days < full ? (
+              <text x={b.x + b.w / 2} y={top - 5} textAnchor="middle"
+                style={{ fontSize: 10, fontStyle: "italic", fill: muted ? "var(--muted)" : "var(--ink-2)" }}>{days} {days === 1 ? "day" : "days"}</text>
+            ) : null;
+          // clamped to the plot: a month that runs past the window end stops at the edge [user, 2026-11-30]
+          const fcSpan = (st: Date): [number, number] => [cut ? Math.max(x(st), cut[1]) : x(st), Math.min(x1, x(periodEnd(st, p.granularity)))];
           // panels as in the Per blood type charts: recorded | forecast, white gap between
           const pL = -MARGIN.left + PANEL_INSET;
           const pR = x1 + MARGIN.right - PANEL_INSET;
@@ -174,19 +194,21 @@ export function BookingsPanel(p: Props) {
               {hist.map((d) => {
                 const [b] = groupedBars(...recSpan(d.start), 1);
                 if (!b) return null;
-                let base = d.booked;
+                const k = kRec(d.start);
+                let base = d.booked * k;
                 return (
                   <g key={d.start.getTime()}>
-                    <rect x={b.x} width={b.w} y={y(d.booked)} height={h - y(d.booked)} fill="var(--booked)" />
+                    <rect x={b.x} width={b.w} y={y(d.booked * k)} height={h - y(d.booked * k)} fill="var(--booked)" />
                     {/* statuses stacked right on top, no gaps (4.6.16) */}
                     {SHOWN_STATUSES.map((st) => {
-                      const v = d.byStatus[st];
+                      const v = d.byStatus[st] * k;
                       if (v <= 0) return null;
                       const top = base + v;
                       const r = <rect key={st} x={b.x} width={b.w} y={y(top)} height={y(base) - y(top)} fill={STATUS[st].color} />;
                       base = top;
                       return r;
                     })}
+                    {daysLabel(b, recDays(d.start), fullDays(d.start), y(stackTotal(d) * k), false)}
                   </g>
                 );
               })}
@@ -195,11 +217,14 @@ export function BookingsPanel(p: Props) {
               {demo.filter((d) => periodEnd(d.start, p.granularity) > cutAt).map((d) => {
                 const [b] = groupedBars(...fcSpan(d.start), 1);
                 if (!b) return null;
-                const cancel = Math.max(0, d.booked - d.expected);
+                const k = kFc(d.start);
+                const bk = d.booked * k;
+                const cancel = Math.max(0, d.booked - d.expected) * k;
                 return (
                   <g key={d.start.getTime()}>
-                    <rect x={b.x} width={b.w} y={y(d.booked)} height={h - y(d.booked)} fill="var(--fc)" />
-                    <rect x={b.x} width={b.w} y={y(d.booked + cancel)} height={Math.max(0, y(d.booked) - y(d.booked + cancel))} fill="var(--fc-2)" />
+                    <rect x={b.x} width={b.w} y={y(bk)} height={h - y(bk)} fill="var(--fc)" />
+                    <rect x={b.x} width={b.w} y={y(bk + cancel)} height={Math.max(0, y(bk) - y(bk + cancel))} fill="var(--fc-2)" />
+                    {daysLabel(b, fcDays(d.start), fullDays(d.start), y(bk + cancel), true)}
                   </g>
                 );
               })}
