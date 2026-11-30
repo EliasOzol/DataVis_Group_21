@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compatibility Forecast Sketches</title>
+<!--
+  Test page [user, 2026-11-30]: the forecast in the Compatibility charts without blur.
+  A = now (stacked layers continue blurred). B–E = prototypes without blur.
+  Data: recipient group A+ in "All compatible added" (layers = full stock of O−, O+, A−, A+),
+  28 recorded days up to 30 Sep 2026 and the 14-day stock forecast per donor type, from demo-data.json.
+  Forecast range of the total = sum of the donor ranges (wider than the real range; sketch only).
+-->
+<style>
+:root{--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;--grid:#e1e0d9;--axis:#c3c2b7;--stock:#24231f;--avg:#7a7974;--panel:rgba(11,11,11,.035);--hover:rgba(11,11,11,.06);--card-b:#e1e0d9;--fc:#9a9992;--fc-band:rgba(120,119,112,.16);
+  --bt-Oneg:#9cc3ea;--bt-Opos:#1f5fa8;--bt-Aneg:#f5de8a;--bt-Apos:#d4a017}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--axis:#383835;--stock:#f0efec;--avg:#a5a49b;--panel:rgba(255,255,255,.04);--hover:rgba(255,255,255,.07);--card-b:#2c2c2a;--fc:#8d8c86;--fc-band:rgba(200,199,190,.13)}}
+:root[data-theme="dark"]{--page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--axis:#383835;--stock:#f0efec;--avg:#a5a49b;--panel:rgba(255,255,255,.04);--hover:rgba(255,255,255,.07);--card-b:#2c2c2a;--fc:#8d8c86;--fc-band:rgba(200,199,190,.13)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;padding:24px 16px}
+main{max-width:1100px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+.lead{color:var(--ink-2);margin:0 0 16px;max-width:820px}
+.card{background:var(--surface);border:1px solid var(--card-b);border-radius:10px;padding:14px 14px 10px;margin-bottom:18px}
+.card h2{font-size:15px;margin:0}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.rowhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:2px 0 4px}
+.bt{font-weight:700;font-size:16px}
+.readout{color:var(--ink-2);font-size:12.5px}
+svg text{font-size:10.5px;fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin-top:6px}
+.key{display:inline-flex;align-items:center;gap:6px}
+.notes{margin:8px 0 0;padding-left:18px;color:var(--ink-2);font-size:12.5px}
+.notes li{margin:2px 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+</defs></svg>
+<main>
+  <h1>Compatibility: forecast without blur</h1>
+  <p class="lead">The Compatibility charts still show the forecast as blurred stacked layers. <b>A</b> is how it looks now; <b>B–E</b> are prototypes without blur. B is the smallest change, C–E use the same white gap as the Per blood type charts. Data: patient group A+, "All compatible added", 28 recorded days and the 14-day forecast.</p>
+  <div id="cards"></div>
+</main>
+
+<script>
+const LAYERS = ["O-","O+","A-","A+"];               // stack order, bottom → top (as in the app)
+const COLOR = {"O-":"var(--bt-Oneg)","O+":"var(--bt-Opos)","A-":"var(--bt-Aneg)","A+":"var(--bt-Apos)"};
+const DESIRED = 475;
+const DATES_REC = Array.from({length:28},(_,i)=>{ const d=new Date(Date.UTC(2026,8,3+i)); return d; });
+const DATES_FC = Array.from({length:14},(_,i)=>new Date(Date.UTC(2026,9,1+i)));
+const REC = {"O-":[188,198,192,196,186,190,201,224,237,234,229,208,211,225,241,239,235,226,211,202,217,244,263,258,252,233,240,247],
+  "O+":[654,676,654,636,591,599,640,680,718,704,684,655,656,712,730,764,749,729,684,668,694,706,734,712,686,653,678,734],
+  "A-":[156,165,155,153,137,139,149,164,169,168,168,153,147,157,161,164,157,152,139,127,145,162,158,156,151,137,140,141],
+  "A+":[496,499,488,466,439,433,444,478,518,496,484,446,459,470,479,481,470,453,405,380,470,500,529,506,493,461,463,483]};
+// [mid, lo, hi]
+const FC = {"O-":[[258,245,272],[264,247,282],[257,238,278],[247,223,274],[225,198,255],[236,202,275],[243,205,289],[253,211,302],[259,216,310],[252,209,303],[244,202,295],[221,181,271],[232,185,289],[238,188,301]],
+  "O+":[[771,723,822],[801,737,871],[783,717,856],[761,692,837],[714,639,796],[728,646,821],[740,648,846],[775,668,900],[803,685,941],[784,668,921],[763,647,900],[719,605,854],[732,612,875],[746,618,899]],
+  "A-":[[146,139,154],[150,140,161],[147,136,158],[144,134,156],[136,124,150],[140,126,157],[141,124,160],[146,128,168],[149,130,172],[146,126,168],[144,125,166],[136,117,159],[139,118,164],[139,117,165]],
+  "A+":[[502,478,527],[509,468,554],[490,449,536],[475,435,519],[460,412,514],[480,424,543],[492,431,562],[512,444,589],[517,442,606],[498,425,584],[483,411,566],[467,393,555],[485,405,582],[496,411,599]]};
+const recTotal = REC["O-"].map((_,i)=>LAYERS.reduce((s,bt)=>s+REC[bt][i],0));
+const AVERAGE = Math.round(recTotal.reduce((a,b)=>a+b,0)/recTotal.length);
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fmt = d => `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
+
+const PROTOS = [
+  { id:"A", tag:"A · now", title:"Layers continue, blurred", gap:0, style:"blur",
+    notes:["The stacked layers carry on into the forecast, blurred and paler; the total's range as a soft blur behind.",
+           "Blur is hard to read and looks like a rendering error on some screens."] },
+  { id:"B", tag:"B · dotted layer lines", title:"No fill, each layer's top edge as a dotted line in its colour", gap:0, style:"dotted",
+    notes:["Smallest change: the chart stays one piece; a thin divider marks today.",
+           "Forecast layers have no fill, only dotted edges in the donor colours, so they look \"not solid\".",
+           "Light colours (O−, A−) are faint as thin dotted lines."] },
+  { id:"C", tag:"C · gap, pale layers with dotted edges", title:"Own forecast panel, layers pale with a dotted top edge", gap:22, style:"pale",
+    notes:["Same white gap and \"Forecast\" panel as the Per blood type charts.",
+           "Layers keep their donor colour (you can still see who covers the group) but pale, with dotted edges.",
+           "Colour is kept, so it still looks somewhat like data."] },
+  { id:"D", tag:"D · gap, hatched layers", title:"Own forecast panel, layers hatched in their colour", gap:22, style:"hatch",
+    notes:["Stripes in the donor colours instead of solid fills: clearly \"not the same as recorded\".",
+           "Shows the split per donor type without looking like fact.",
+           "Busier than C."] },
+  { id:"E", tag:"E · gap, grey total range only", title:"Own forecast panel, only the grey range of the total", gap:22, style:"grey",
+    notes:["Exactly like the Per blood type charts: no colours, no layers, only where the total will probably be.",
+           "Consistent across views, and nothing to read as a promise per donor type.",
+           "Loses which donor types make up the forecast."] },
+];
+
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) if(attrs[k]!=null) e.setAttribute(k, attrs[k]); if(parent) parent.appendChild(e); return e; }
+function txt(parent, x, y, s, style={}, anchor){ const t=el("text",{x,y,"text-anchor":anchor},parent); t.textContent=s; Object.assign(t.style,style); return t; }
+
+const W = 1000, H = 280, ML = 48, MR = 70;
+const TOP = 34, BASE = 236, DATES = 254;
+const YMAX = 2200; // the summed range peaks near 2030
+const yv = v => BASE - v/YMAX*(BASE-TOP);
+
+function chart(target, cfg, uid){
+  const nR = DATES_REC.length, nF = DATES_FC.length, gap = cfg.gap;
+  const step = (W - ML - MR - gap) / (nR + nF);
+  const xR0 = ML, xR1 = ML + nR*step, xF0 = xR1 + gap, xF1 = xF0 + nF*step;
+  const xr = i => xR0 + (i+0.5)*step, xf = i => xF0 + (i+0.5)*step;
+  const svg = el("svg",{width:"100%",viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":`A+: ${cfg.title}`},target);
+  const defs = el("defs",{},svg);
+  // per-layer hatch patterns (D)
+  LAYERS.forEach(bt=>{
+    const pat = el("pattern",{id:`h-${uid}-${bt.replace("+","p").replace("-","n")}`,patternUnits:"userSpaceOnUse",width:6,height:6,patternTransform:"rotate(45)"},defs);
+    el("rect",{width:6,height:6,fill:COLOR[bt],"fill-opacity":0.18},pat);
+    el("line",{x1:0,y1:0,x2:0,y2:6,stroke:COLOR[bt],"stroke-width":2.4},pat);
+  });
+
+  // panels
+  const panel = (a,b) => el("rect",{x:a,y:4,width:b-a,height:BASE+28-4,rx:8,fill:"var(--panel)"},svg);
+  if(gap){ panel(4, xR1+4); panel(xF0-4, W-4); }
+  else panel(4, W-4);
+  const T = {fill:"var(--ink)",fontSize:"11.5px",fontWeight:600};
+  txt(svg, 16, 22, gap ? "Stock that could cover A+ · recorded" : "Stock that could cover A+", T);
+  if(gap) txt(svg, xF0+8, 22, "Forecast", {...T, fill:"var(--muted)"});
+
+  // grid + axis
+  const parts = gap ? [[xR0,xR1],[xF0,xF1]] : [[xR0,xF1]];
+  parts.forEach(([a,b],k)=>{
+    [0,500,1000,1500,2000].forEach(v=>{ el("line",{x1:a,x2:b,y1:yv(v),y2:yv(v),stroke:"var(--grid)"},svg); if(k===0) txt(svg,a-5,yv(v)+3.5,v,{},"end"); });
+    el("line",{x1:a,x2:b,y1:BASE,y2:BASE,stroke:"var(--axis)"},svg);
+  });
+  DATES_REC.forEach((d,i)=>{ if(i%7===0) txt(svg,xr(i),DATES,fmt(d),{},"middle"); });
+  DATES_FC.forEach((d,i)=>{ if(i%7===0) txt(svg,xf(i),DATES,fmt(d),gap?{fill:"var(--muted)",fontStyle:"italic"}:{},"middle"); });
+  if(!gap) el("line",{x1:xR1,x2:xR1,y1:TOP-8,y2:BASE,stroke:"var(--axis)"},svg);
+
+  // recorded stacked layers
+  const stackRec = i => { let c=0; return LAYERS.map(bt=>{ const lo=c; c+=REC[bt][i]; return [lo,c]; }); };
+  const recS = DATES_REC.map((_,i)=>stackRec(i));
+  LAYERS.forEach((bt,k)=>{
+    const d = "M"+recS.map((s,i)=>`${xr(i)},${yv(s[k][1])}`).join("L")+"L"+recS.map((s,i)=>[xr(i),yv(s[k][0])]).reverse().map(p=>p.join(",")).join("L")+"Z";
+    el("path",{d,fill:COLOR[bt],opacity:0.85},svg);
+  });
+  LAYERS.forEach((bt,k)=>el("path",{d:"M"+recS.map((s,i)=>`${xr(i)},${yv(s[k][1])}`).join("L"),fill:"none",stroke:"var(--surface)","stroke-width":1.5},svg));
+
+  // forecast stacks (mid per donor), starting at the last recorded day when there is no gap
+  const fcS = DATES_FC.map((_,i)=>{ let c=0; return LAYERS.map(bt=>{ const lo=c; c+=FC[bt][i][0]; return [lo,c]; }); });
+  const fx = gap ? fcS.map((_,i)=>xf(i)) : [xr(nR-1), ...fcS.map((_,i)=>xf(i))];
+  const fS = gap ? fcS : [recS[nR-1], ...fcS];
+  const layerPath = k => "M"+fS.map((s,i)=>`${fx[i]},${yv(s[k][1])}`).join("L")+"L"+fS.map((s,i)=>[fx[i],yv(s[k][0])]).reverse().map(p=>p.join(",")).join("L")+"Z";
+  const topLine = k => "M"+fS.map((s,i)=>`${fx[i]},${yv(s[k][1])}`).join("L");
+  const lo = DATES_FC.map((_,i)=>LAYERS.reduce((s,bt)=>s+FC[bt][i][1],0));
+  const hi = DATES_FC.map((_,i)=>LAYERS.reduce((s,bt)=>s+FC[bt][i][2],0));
+  const bxs = gap ? DATES_FC.map((_,i)=>xf(i)) : [xr(nR-1), ...DATES_FC.map((_,i)=>xf(i))];
+  const blo = gap ? lo : [recTotal[nR-1], ...lo], bhi = gap ? hi : [recTotal[nR-1], ...hi];
+  const bandD = "M"+bxs.map((x,i)=>`${x},${yv(bhi[i])}`).join("L")+"L"+bxs.map((x,i)=>[x,yv(blo[i])]).reverse().map(p=>p.join(",")).join("L")+"Z";
+
+  if(cfg.style==="blur"){
+    el("path",{d:bandD,fill:"var(--stock)",opacity:0.12,filter:"url(#blur)"},svg);
+    const g = el("g",{filter:"url(#blur)",opacity:0.55},svg);
+    LAYERS.forEach((bt,k)=>el("path",{d:layerPath(k),fill:COLOR[bt]},g));
+  } else if(cfg.style==="dotted"){
+    LAYERS.forEach((bt,k)=>el("path",{d:topLine(k),fill:"none",stroke:COLOR[bt],"stroke-width":2,"stroke-dasharray":"1.5 3","stroke-linecap":"round"},svg));
+  } else if(cfg.style==="pale"){
+    LAYERS.forEach((bt,k)=>el("path",{d:layerPath(k),fill:COLOR[bt],"fill-opacity":0.28},svg));
+    LAYERS.forEach((bt,k)=>el("path",{d:topLine(k),fill:"none",stroke:COLOR[bt],"stroke-width":1.6,"stroke-dasharray":"1.5 3","stroke-linecap":"round"},svg));
+  } else if(cfg.style==="hatch"){
+    LAYERS.forEach((bt,k)=>el("path",{d:layerPath(k),fill:`url(#h-${uid}-${bt.replace("+","p").replace("-","n")})`},svg));
+    LAYERS.forEach((bt,k)=>el("path",{d:topLine(k),fill:"none",stroke:"var(--surface)","stroke-width":1.2},svg));
+  } else if(cfg.style==="grey"){
+    el("path",{d:bandD,fill:"var(--fc-band)",stroke:"var(--fc)","stroke-width":0.8},svg);
+  }
+
+  // desired (dashed, across both parts) + average (recorded part only when split)
+  parts.forEach(([a,b])=>{
+    el("line",{x1:a,x2:b,y1:yv(DESIRED),y2:yv(DESIRED),stroke:"var(--surface)","stroke-width":4},svg);
+    el("line",{x1:a,x2:b,y1:yv(DESIRED),y2:yv(DESIRED),stroke:"var(--ink-2)","stroke-dasharray":"5 4","stroke-width":1.4},svg);
+  });
+  el("line",{x1:xR0,x2:gap?xR1:xF1,y1:yv(AVERAGE),y2:yv(AVERAGE),stroke:"var(--avg)","stroke-width":1},svg);
+  const halo={stroke:"var(--surface)",strokeWidth:3,paintOrder:"stroke"};
+  txt(svg, xR0+4, yv(DESIRED)-4, `desired A+ ${DESIRED}`, {...halo, fill:"var(--ink-2)"});
+  txt(svg, xR0+4, yv(AVERAGE)-4, `average ${AVERAGE}`, halo);
+
+  // direct labels at the right (as in the app)
+  const last = gap ? fcS[nF-1] : fcS[nF-1];
+  LAYERS.forEach((bt,k)=>{
+    const ym = yv((last[k][0]+last[k][1])/2);
+    el("rect",{x:xF1+8,y:ym-4,width:8,height:8,rx:2,fill:COLOR[bt]},svg);
+    txt(svg, xF1+20, ym+3.5, bt, {fill:"var(--ink-2)"});
+  });
+}
+
+function legend(cfg){
+  const k=(s,t)=>`<span class="key">${s}${t}</span>`;
+  let s = LAYERS.map(bt=>k(`<svg width="12" height="12"><rect width="12" height="12" rx="2" fill="${COLOR[bt]}"/></svg>`,bt)).join("")
+    + k('<svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--ink-2)" stroke-dasharray="5 4" stroke-width="1.4"/></svg>',"desired")
+    + k('<svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)"/></svg>',"average");
+  const fk = {
+    blur:'<svg width="22" height="14"><g filter="url(#blur)" opacity=".55"><rect x="1" y="7" width="20" height="5" fill="var(--bt-Opos)"/><rect x="1" y="2" width="20" height="5" fill="var(--bt-Apos)"/></g></svg>',
+    dotted:'<svg width="22" height="10"><line x1="1" x2="21" y1="3" y2="3" stroke="var(--bt-Apos)" stroke-width="2" stroke-dasharray="1.5 3" stroke-linecap="round"/><line x1="1" x2="21" y1="8" y2="8" stroke="var(--bt-Opos)" stroke-width="2" stroke-dasharray="1.5 3" stroke-linecap="round"/></svg>',
+    pale:'<svg width="22" height="12"><rect y="1" width="22" height="5" fill="var(--bt-Apos)" fill-opacity=".28"/><rect y="6" width="22" height="5" fill="var(--bt-Opos)" fill-opacity=".28"/><line x1="0" x2="22" y1="1" y2="1" stroke="var(--bt-Apos)" stroke-width="1.6" stroke-dasharray="1.5 3"/></svg>',
+    hatch:'<svg width="22" height="12"><defs><pattern id="lgh" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--bt-Opos)" stroke-width="2.4"/></pattern></defs><rect width="22" height="12" fill="url(#lgh)"/></svg>',
+    grey:'<svg width="22" height="12"><rect x=".5" y="2.5" width="21" height="7" fill="var(--fc-band)" stroke="var(--fc)" stroke-width=".8"/></svg>',
+  }[cfg.style];
+  return s + k(fk, cfg.style==="grey" ? "forecast: total probably in this range" : "forecast");
+}
+
+const cards = document.getElementById("cards");
+PROTOS.forEach((p,n)=>{
+  const c=document.createElement("div"); c.className="card";
+  c.innerHTML=`<span class="tag">${p.tag}</span><h2>${p.title}</h2>
+    <div class="rowhead"><span class="bt">A+</span><span class="readout">All compatible added · desired ${DESIRED}</span></div>
+    <div id="chart-${p.id}"></div><div class="legend">${legend(p)}</div>
+    <ul class="notes">${p.notes.map(t=>`<li>${t}</li>`).join("")}</ul>`;
+  cards.appendChild(c);
+  chart(document.getElementById(`chart-${p.id}`), p, n);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compatibility Radar Intervals</title>
+<!--
+  Test page [user, 2026-11-30]: the Compatibility overview in "All compatible added" mode.
+  A = the old view (scale stops at 400 %, higher values sit on the rim, label keeps the true %).
+  C1–C3 = whiteboard idea [user, 2026-11-30]: a big inner disc on one even scale, then narrow rings,
+  one per interval (more intervals), each separated by a dark line [user, 2026-11-30].
+  Values: all compatible added, % of the recipient group's desired stock, from demo-data.json
+  (frontend/public), computed the same way as compatRadarValues (fullCoverage).
+-->
+<style>
+:root{--surface:#fcfcfb;--bg:#f3f2ee;--ink:#0b0b0b;--ink-2:#52514e;--muted:#898781;--grid:#e1e0d9;--stock:#24231f;--desired:#898781;--below:#b84d16;--above:#2a78d6;--card-b:#e1e0d9;--hover:#ecebe6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--surface:#1a1a19;--bg:#111110;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--stock:#f0efec;--below:#f08a4b;--above:#5aa0ec;--card-b:#2c2c2a;--hover:#262624}}
+:root[data-theme="dark"]{--surface:#1a1a19;--bg:#111110;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--stock:#f0efec;--below:#f08a4b;--above:#5aa0ec;--card-b:#2c2c2a;--hover:#262624}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;padding:24px 16px}
+main{max-width:1180px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+.lead{color:var(--ink-2);margin:0 0 16px;max-width:780px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.controls .label{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--card-b);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg button{font:inherit;font-size:13px;border:0;background:transparent;color:var(--ink);padding:5px 10px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--card-b)}
+.seg button[aria-pressed="true"]{background:var(--hover);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px;margin-bottom:24px}
+.card{background:var(--surface);border:1px solid var(--card-b);border-radius:10px;padding:14px 14px 10px}
+.card h2{font-size:15px;margin:0}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.sub{color:var(--ink-2);font-size:12px;margin:2px 0 6px}
+svg text{font-size:10.5px;fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin-top:4px}
+.key{display:inline-flex;align-items:center;gap:6px}
+.notes{margin:8px 0 0;padding-left:18px;color:var(--ink-2);font-size:12.5px}
+.notes li{margin:2px 0}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;font-size:12.5px;background:var(--surface);border:1px solid var(--card-b)}
+th,td{padding:4px 10px;text-align:right;border-bottom:1px solid var(--grid)}
+th:first-child,td:first-child{text-align:left}
+@media (max-width:420px){body{padding:16px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Compatibility overview: all compatible added</h1>
+  <p class="lead">In "All compatible added" every group gets the full stock of every type it can receive, so AB+ reaches about 4000–5000 % of desired. <b>A</b> is the current view: the scale stops at 400 % and anything higher sits on the rim. <b>D1–D3</b> treat everything above a limit (300 % by default) as "more than enough": the scale ends there and those groups trail off without an exact number (it is still on hover). <b>C1–C3</b> follow the whiteboard sketch: a big inner disc on one even scale (with the dashed desired ring), and narrow rings outside it, one per interval, so the high values are shown too. A dark line marks every place the scale changes; only the rings up to the highest value are drawn. Real values from the demo data.</p>
+
+  <div class="controls">
+    <span class="label">Day</span>
+    <div class="seg" id="days"></div>
+    <span class="label" style="margin-left:12px">D: more than enough from</span>
+    <div class="seg" id="limits"></div>
+  </div>
+
+  <div class="grid" id="cards"></div>
+
+  <h2 style="font-size:15px;margin:0 0 6px">Values (% of desired)</h2>
+  <div class="tablewrap" id="table"></div>
+</main>
+
+<script>
+const TYPES = ["O-","O+","A-","A+","B-","B+","AB-","AB+"];
+// all compatible added, % of desired, from demo-data.json (fullCoverage)
+const DAYS = {
+  "30 Sep 2026 (latest)": {"O-":81,"O+":183,"A-":235,"A+":338,"B-":714,"B+":808,"AB-":1513,"AB+":4288},
+  "9 Jul 2026 (highest)": {"O-":79,"O+":193,"A-":280,"A+":413,"B-":660,"B+":849,"AB-":1690,"AB+":5121},
+  "27 Jul 2026 (O− lowest)": {"O-":37,"O+":124,"A-":149,"A+":271,"B-":307,"B+":542,"AB-":913,"AB+":3393},
+};
+
+/** the prototypes. C1–C3 follow the whiteboard sketch [user, 2026-11-30]: a big inner disc on one even
+ *  scale (with the desired ring), and several narrow rings outside it, one per interval, separated by
+ *  dark lines. Only the rings up to the highest value are drawn. */
+const PROTOS = [
+  { id: "A", tag: "A · old view", mode: "cap",
+    notes: ["One even scale, 0–400 %; everything above 400 % is drawn on the rim.",
+            "B−, B+, AB−, AB+ all look the same size although AB+ is ~10× B−.",
+            "Lie factor: the shape understates the high groups; only the labels tell."] },
+  // D1–D3 [user, 2026-11-30]: above a limit (300 % by default) the exact value does not matter, only
+  // "more than enough". The scale ends at the limit and those groups trail off instead of getting a number.
+  { id: "D1", tag: "D1 · trails off into a haze", mode: "trail", style: "haze",
+    notes: ["0 % to the limit on one even scale; past it a haze that fades out = \"more than enough\".",
+            "Groups past the limit get a tail that fades into the haze, and a muted \"300 %+\" label.",
+            "No number to read, so nobody compares 800 % with 4000 %. Exact value on hover."] },
+  { id: "D2", tag: "D2 · arrows off the chart", mode: "trail", style: "arrow",
+    notes: ["The limit ring is the edge of the chart.",
+            "Groups past it get faded chevrons pointing out (»): \"goes on, not shown\".",
+            "Chosen for the app [user, 2026-11-30]; the label keeps the actual %."] },
+  { id: "D3", tag: "D3 · greyed-out \"enough\" zone", mode: "trail", style: "grey",
+    notes: ["Past the limit a flat grey band labelled \"enough\"; groups there sit on its inner edge.",
+            "Their label boxes are greyed out, so the eye goes to the groups that need attention.",
+            "Calmest version; nothing moves or fades. Exact value on hover."] },
+  { id: "C1", tag: "C1 · inner 0–400 %, rings 1000 / 2000 / 5000", mode: "rings", inner: 0.62,
+    breaks: [400, 1000, 2000, 5000, 10000],
+    notes: ["Inner disc = the old view (0–400 %), so nothing changes for the groups that fit.",
+            "Outside: narrow rings 400–1000, 1000–2000, 2000–5000 (round 1-2-5 steps).",
+            "Few rings, but each covers a different jump (×2.5, ×2, ×2.5)."] },
+  { id: "C2", tag: "C2 · inner 0–200 %, rings double each time", mode: "rings", inner: 0.5,
+    breaks: [200, 400, 800, 1600, 3200, 6400],
+    notes: ["Inner disc 0–200 %: more room for the groups around desired.",
+            "Each ring doubles: 200–400, 400–800, 800–1600, 1600–3200, 3200–6400.",
+            "One simple rule (one ring = ×2), but 400 % is no longer inside the disc."] },
+  { id: "C3", tag: "C3 · inner 0–400 %, a ring per 1000 %", mode: "rings", inner: 0.6,
+    breaks: [400, 1000, 2000, 3000, 4000, 5000, 6000, 7000],
+    notes: ["Inner disc 0–400 %, then 400–1000 and one ring for every further 1000 %.",
+            "Most intervals; counting rings ≈ reading thousands.",
+            "Rings get thin when the top value is high (AB+ on 9 Jul needs 6 rings)."] },
+];
+
+const NS = "http://www.w3.org/2000/svg";
+const SIZE = 350, R = 124, PAD = 12;
+const RING_STEPS = [50,100,150,200,300,400];
+
+function stepFor(lo, hi, count){
+  const raw=(hi-lo)/count, p=Math.pow(10,Math.floor(Math.log10(raw))), e=raw/p;
+  return (e>=7.07?10:e>=3.16?5:e>=1.41?2:1)*p;
+}
+/** round steps like d3 ticks(count) */
+function ticks(lo, hi, count){
+  const step=stepFor(lo,hi,count), out=[];
+  for(let v=Math.ceil(lo/step)*step; v<=hi+1e-9; v+=step) out.push(Math.round(v));
+  return out;
+}
+/** outer band ends at the next round 1000-ish step above the highest value (e.g. 4288 → 5000) */
+const niceTop = (lo, v) => { const s=stepFor(lo,v,4); return Math.ceil(v/s)*s; };
+
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) if(attrs[k]!=null) e.setAttribute(k, attrs[k]); if(parent) parent.appendChild(e); return e; }
+
+/** where "more than enough" starts (D1–D3), switchable on the page */
+let LIMIT = 300;
+let gradId = 0;
+
+/** D1–D3: one even scale 0 → LIMIT on the inner 78 % of the radius; past it values trail off */
+function radarTrail(target, values, cfg){
+  const INNER = 0.78*R, lim = LIMIT;
+  const r = pct => Math.max(0, Math.min(pct, lim))/lim*INNER;
+  const ang = i => 2*Math.PI*i/TYPES.length - Math.PI/2;
+  const circ = rr => `M${rr},0A${rr},${rr} 0 1,1 ${-rr},0A${rr},${rr} 0 1,1 ${rr},0Z`;
+  target.innerHTML = "";
+  const svg = el("svg",{width:"100%",viewBox:`${-PAD} 0 ${SIZE+2*PAD} ${SIZE}`,role:"img","aria-label":cfg.tag},target);
+  const g = el("g",{transform:`translate(${SIZE/2},${SIZE/2})`},svg);
+
+  // the "more than enough" zone past the limit
+  if(cfg.style==="haze"){
+    const id = `haze${gradId++}`;
+    const defs = el("defs",{},svg);
+    const rg = el("radialGradient",{id,cx:0,cy:0,r:R,gradientUnits:"userSpaceOnUse"},defs);
+    el("stop",{offset:INNER/R,"stop-color":"var(--above)","stop-opacity":0.16},rg);
+    el("stop",{offset:1,"stop-color":"var(--above)","stop-opacity":0},rg);
+    el("path",{d:circ(R)+circ(INNER),"fill-rule":"evenodd",fill:`url(#${id})`},g);
+  } else if(cfg.style==="grey"){
+    el("path",{d:circ(R)+circ(INNER),"fill-rule":"evenodd",fill:"var(--ink)","fill-opacity":0.07},g);
+  }
+  // spokes to the limit only
+  TYPES.forEach((_,i)=>el("line",{x2:Math.cos(ang(i))*INNER,y2:Math.sin(ang(i))*INNER,stroke:"var(--grid)"},g));
+  // plain rings inside, then the limit ring
+  ticks(0, lim, 6).filter(p=>p>0 && p<lim && p!==100).forEach(p=>{
+    el("path",{d:circ(r(p)),fill:"none",stroke:"var(--grid)"},g);
+    const t=el("text",{x:3,y:-r(p)-2},g); t.textContent=`${p} %`;
+  });
+  el("path",{d:circ(INNER),fill:"none",stroke:cfg.style==="arrow"?"var(--ink-2)":"var(--grid)","stroke-width":cfg.style==="arrow"?1.4:1,
+    "stroke-dasharray":cfg.style==="haze"?"2 3":null},g);
+  const lt=el("text",{x:3,y:-INNER-2},g); lt.textContent=`${lim} %`; lt.style.fill="var(--ink-2)"; lt.style.fontWeight=600;
+  // zone caption in the band, top
+  if(cfg.style!=="arrow"){
+    const zt=el("text",{x:0,y:-(INNER+R)/2-2+8,"text-anchor":"middle"},g);
+    zt.textContent = cfg.style==="grey" ? "enough" : "more than enough";
+    zt.style.fill="var(--muted)"; zt.style.fontStyle="italic"; zt.style.fontSize="9.5px";
+  }
+  el("path",{d:circ(r(100)),fill:"none",stroke:"var(--desired)","stroke-dasharray":"5 4","stroke-width":1.3},g);
+
+  // polygon: values past the limit sit on the limit ring
+  const pts = TYPES.map((t,i)=>[Math.cos(ang(i))*r(values[t]), Math.sin(ang(i))*r(values[t])]);
+  el("path",{d:"M"+pts.map(p=>p.map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"var(--stock)","fill-opacity":0.12,stroke:"var(--stock)","stroke-width":2},g);
+
+  TYPES.forEach((t,i)=>{
+    const v = values[t], a = ang(i), [px,py] = pts[i], over = v > lim;
+    const cx = Math.cos(a), cy = Math.sin(a);
+    const at = Math.round(v)===100, below = !at && v<100;
+    if(over && cfg.style==="haze"){
+      // tail fading out into the haze (same length for every group: not data)
+      const n = 7;
+      for(let k=0;k<n;k++){
+        const r0 = INNER + (R-INNER)*k/n, r1 = INNER + (R-INNER)*(k+1)/n;
+        el("line",{x1:cx*r0,y1:cy*r0,x2:cx*r1,y2:cy*r1,stroke:"var(--above)","stroke-width":3,"stroke-linecap":"round","stroke-opacity":0.75*(1-k/n)},g);
+      }
+    }
+    if(over && cfg.style==="arrow"){
+      // two chevrons pointing out, the outer one fainter
+      [0,1].forEach(k=>{
+        const rr = INNER + 7 + k*8;
+        const m=el("g",{transform:`translate(${cx*rr},${cy*rr}) rotate(${a*180/Math.PI})`},g);
+        el("path",{d:"M-3,-5 L3,0 L-3,5",fill:"none",stroke:"var(--above)","stroke-width":2,"stroke-linecap":"round","stroke-linejoin":"round","stroke-opacity":k?0.35:0.8},m);
+      });
+    }
+    // markers
+    if(over){
+      if(cfg.style==="grey") el("circle",{cx:px,cy:py,r:4,fill:"var(--surface)",stroke:"var(--muted)","stroke-width":1.5},g);
+      else el("path",{d:"M-6,4 L6,4 L0,-6 Z",transform:`translate(${px},${py})`,fill:"var(--above)","fill-opacity":0.55,stroke:"var(--surface)","stroke-width":1.5},g);
+    } else if(at) el("circle",{cx:px,cy:py,r:4.5,fill:"var(--stock)",stroke:"var(--surface)","stroke-width":1.5},g);
+    else el("path",{d:below?"M-6,-4 L6,-4 L0,6 Z":"M-6,4 L6,4 L0,-6 Z",transform:`translate(${px},${py})`,fill:below?"var(--below)":"var(--above)",stroke:"var(--surface)","stroke-width":1.5},g);
+
+    // label box: muted for "more than enough", exact value only in the hover title
+    const lx=cx*(R+30), ly=cy*(R+30);
+    const lab = el("g",{opacity: over && cfg.style==="grey" ? 0.5 : 1},g);
+    el("title",{},lab).textContent = `${t}: ${v} % of desired`;
+    el("rect",{x:lx-38,y:ly-17,width:76,height:34,rx:6,fill:over?"transparent":"var(--hover)",stroke:over?"var(--muted)":"var(--ink-2)","stroke-dasharray":over?"3 2":null},lab);
+    const t1=el("text",{x:lx,y:ly-3,"text-anchor":"middle"},lab); t1.textContent=t; t1.style.fill=over?"var(--ink-2)":"var(--ink)"; t1.style.fontSize="13px"; t1.style.fontWeight=over?500:700;
+    const t2=el("text",{x:lx,y:ly+11,"text-anchor":"middle"},lab);
+    t2.textContent = !over || cfg.style==="arrow" ? `${v} %` : `${lim} %+`;  // D2 keeps the actual % [user, 2026-11-30]
+    t2.style.fill = below ? "var(--below)" : over ? "var(--muted)" : "var(--ink-2)";
+    if(over) t2.style.fontStyle="italic";
+  });
+  return { over: TYPES.filter(t=>values[t]>lim).length };
+}
+
+function radar(target, values, cfg){
+  if(cfg.mode==="trail") return radarTrail(target, values, cfg);
+  const top = Math.max(150, ...TYPES.map(t=>values[t]));
+  let bands = null, maxPct, rings, edges = [], w = [1];
+  if(cfg.mode==="rings"){
+    // inner disc [0, first break], then one narrow ring per interval, up to the first that holds the top value
+    const all = [0, ...cfg.breaks].map((lo,i,a)=>[lo, a[i+1]]).filter(([,h])=>h!==undefined);
+    const last = all.findIndex(([,h])=>h>=top);
+    bands = all.slice(0, last<0 ? all.length : Math.max(1,last+1));
+    maxPct = bands.at(-1)[1];
+    // every interval edge, incl. the rim, is a dark line
+    edges = bands.map(([,h])=>h);
+    // plain grey rings only inside the inner disc
+    rings = ticks(0, bands[0][1], 4).filter(t=>t>0 && t<bands[0][1]);
+    const n = bands.length-1;
+    w = n ? [cfg.inner, ...Array(n).fill((1-cfg.inner)/n)] : [1];
+  } else {
+    maxPct = Math.min(400, top);
+    rings = RING_STEPS.filter(p=>p<=maxPct);
+  }
+  // cumulative share of the radius at each band edge
+  const wSum = w.reduce((a,b)=>a+b,0);
+  const start = i => w.slice(0,i).reduce((a,b)=>a+b,0)/wSum;
+  const r = pct => {
+    const p = Math.max(0, Math.min(pct, maxPct));
+    if(!bands) return p/maxPct*R;
+    const i = Math.max(0, bands.findIndex(([,h])=>p<=h)); const [lo,h]=bands[i];
+    return (start(i) + (p-lo)/(h-lo)*w[i]/wSum) * R;
+  };
+  const ang = i => 2*Math.PI*i/TYPES.length - Math.PI/2;
+  const ringPath = pct => { const rr=r(pct); return `M${rr},0A${rr},${rr} 0 1,1 ${-rr},0A${rr},${rr} 0 1,1 ${rr},0Z`; };
+
+  target.innerHTML = "";
+  const svg = el("svg",{width:"100%",viewBox:`${-PAD} 0 ${SIZE+2*PAD} ${SIZE}`,role:"img","aria-label":cfg.tag},target);
+  const g = el("g",{transform:`translate(${SIZE/2},${SIZE/2})`},svg);
+
+  // band shading
+  if(bands) bands.forEach(([lo,h],i)=>{
+    const op = cfg.shade==="alt" ? (i%2 ? 0.05 : 0) : cfg.shade==="steps" ? 0.035*i : 0;
+    if(op>0) el("path",{d:ringPath(h)+(lo>0?ringPath(lo):""),"fill-rule":"evenodd",fill:"var(--ink)","fill-opacity":op},g);
+  });
+  // spokes
+  TYPES.forEach((_,i)=>el("line",{x2:Math.cos(ang(i))*r(maxPct),y2:Math.sin(ang(i))*r(maxPct),stroke:"var(--grid)"},g));
+  // plain rings (not 100 = desired, not a scale edge)
+  rings.filter(p=>p!==100 && !edges.includes(p)).forEach(p=>{
+    const rim = bands && p===maxPct;
+    el("path",{d:ringPath(p),fill:"none",stroke:rim?"var(--ink-2)":"var(--grid)","stroke-width":1},g);
+    const t=el("text",{x:3,y:-r(p)-2},g); t.textContent=`${p} %`;
+  });
+  // desired ring
+  el("path",{d:ringPath(100),fill:"none",stroke:"var(--desired)","stroke-dasharray":"5 4","stroke-width":1.3},g);
+  // scale edges: dark lines [user, 2026-11-30]
+  edges.forEach((p, k)=>{
+    const rr = r(p);
+    if(p===100){
+      // the 100 % edge is also the desired ring: dark solid line under the dashed one
+      el("path",{d:ringPath(p),fill:"none",stroke:"var(--ink)","stroke-width":2,"stroke-opacity":0.85},g);
+      el("path",{d:ringPath(p),fill:"none",stroke:"var(--surface)","stroke-dasharray":"5 4","stroke-width":0.9},g);
+    } else {
+      el("path",{d:ringPath(p),fill:"none",stroke:"var(--ink)","stroke-width":2,"stroke-opacity":0.85},g);
+    }
+    if(cfg.edge==="break"){
+      // ⫽ on every spoke: two short slanted strokes across the ring, with a surface gap
+      TYPES.forEach((_,i)=>{
+        const a=ang(i), cx=Math.cos(a)*rr, cy=Math.sin(a)*rr, deg=a*180/Math.PI;
+        const m=el("g",{transform:`translate(${cx},${cy}) rotate(${deg})`},g);
+        el("rect",{x:-3,y:-5,width:6,height:10,fill:"var(--surface)"},m);
+        el("line",{x1:-4,y1:4,x2:-1,y2:-4,stroke:"var(--ink)","stroke-width":1.4},m);
+        el("line",{x1:1,y1:4,x2:4,y2:-4,stroke:"var(--ink)","stroke-width":1.4},m);
+      });
+    }
+    // labels alternate right / left of the top spoke, so narrow rings don't overlap
+    const left = k%2===1;
+    const t=el("text",{x:left?-3:3,y:-rr-2,"text-anchor":left?"end":"start"},g);
+    t.textContent=`${p} %`; t.style.fill="var(--ink)"; t.style.fontWeight=700; t.style.fontSize="9.5px";
+  });
+  // band names (B4): range written in the middle of each band, on the left side between spokes
+  if(cfg.bandNames) bands.forEach(([lo,h],i)=>{
+    const mid=(r(lo)+r(h))/2, a=-Math.PI/2-Math.PI/8;
+    const t=el("text",{x:Math.cos(a)*mid,y:Math.sin(a)*mid+3,"text-anchor":"middle"},g);
+    t.textContent=`${lo}–${h}`; t.style.fill="var(--ink-2)"; t.style.fontSize="9.5px"; t.style.fontWeight=600;
+  });
+  if(bands && cfg.bandNames){ const t=el("text",{x:3,y:-r(maxPct)-3},g); t.textContent=`${maxPct} %`; t.style.fill="var(--ink)"; t.style.fontWeight=700; }
+
+  // stock polygon + markers + labels
+  const pts = TYPES.map((t,i)=>[Math.cos(ang(i))*r(values[t]), Math.sin(ang(i))*r(values[t])]);
+  el("path",{d:"M"+pts.map(p=>p.map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"var(--stock)","fill-opacity":0.12,stroke:"var(--stock)","stroke-width":2},g);
+  TYPES.forEach((t,i)=>{
+    const v = values[t], a = ang(i), [px,py]=pts[i];
+    const at = Math.round(v)===100, below = !at && v<100;
+    if(at) el("circle",{cx:px,cy:py,r:4.5,fill:"var(--stock)",stroke:"var(--surface)","stroke-width":1.5},g);
+    else el("path",{d:below?"M-6,-4 L6,-4 L0,6 Z":"M-6,4 L6,4 L0,-6 Z",transform:`translate(${px},${py})`,fill:below?"var(--below)":"var(--above)",stroke:"var(--surface)","stroke-width":1.5},g);
+    const lx=Math.cos(a)*(R+30), ly=Math.sin(a)*(R+30);
+    el("rect",{x:lx-38,y:ly-17,width:76,height:34,rx:6,fill:"var(--hover)",stroke:"var(--ink-2)"},g);
+    const t1=el("text",{x:lx,y:ly-3,"text-anchor":"middle"},g); t1.textContent=t; t1.style.fill="var(--ink)"; t1.style.fontSize="13px"; t1.style.fontWeight=700;
+    const t2=el("text",{x:lx,y:ly+11,"text-anchor":"middle"},g); t2.textContent=`${v} %`; t2.style.fill=below?"var(--below)":"var(--ink-2)";
+  });
+  return { bands, maxPct, clipped: !bands && TYPES.some(t=>values[t]>maxPct) };
+}
+
+function key(svg, text){ return `<span class="key">${svg}${text}</span>`; }
+const K_DES = key('<svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" stroke-dasharray="5 4" stroke-width="1.3"/></svg>',"desired (100 %)");
+const K_BEL = key('<svg width="12" height="10"><path d="M0,1 L12,1 L6,10 Z" fill="var(--below)"/></svg>',"below desired");
+const K_ABV = key('<svg width="12" height="10"><path d="M0,9 L12,9 L6,0 Z" fill="var(--above)"/></svg>',"above desired");
+const K_EDGE = key('<svg width="22" height="10"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="2"/></svg>',"scale changes");
+const K_BREAK = key('<svg width="22" height="10"><line x1="0" x2="22" y1="5" y2="5" stroke="var(--ink)" stroke-width="2"/><rect x="8" y="0" width="6" height="10" fill="var(--surface)"/><line x1="7" y1="9" x2="10" y2="1" stroke="var(--ink)" stroke-width="1.4"/><line x1="12" y1="9" x2="15" y2="1" stroke="var(--ink)" stroke-width="1.4"/></svg>',"scale break");
+
+// cards
+const cards = document.getElementById("cards");
+for(const p of PROTOS){
+  const c=document.createElement("div"); c.className="card";
+  c.innerHTML=`<span class="tag">${p.tag}</span><h2>Overview: stock that could cover each group, % of desired</h2>
+    <p class="sub" id="sub-${p.id}"></p><div id="radar-${p.id}"></div><div class="legend" id="leg-${p.id}"></div>
+    <ul class="notes">${p.notes.map(n=>`<li>${n}</li>`).join("")}</ul>`;
+  cards.appendChild(c);
+}
+
+const K_TRAIL = {
+  haze: key('<svg width="22" height="10"><defs><linearGradient id="kh"><stop offset="0" stop-color="var(--above)" stop-opacity=".75"/><stop offset="1" stop-color="var(--above)" stop-opacity="0"/></linearGradient></defs><rect width="22" height="10" fill="url(#kh)" opacity=".35"/><line x1="0" x2="22" y1="5" y2="5" stroke="url(#kh)" stroke-width="3"/></svg>',"more than enough (fades out)"),
+  arrow: key('<svg width="22" height="10"><path d="M5,1 L10,5 L5,9" fill="none" stroke="var(--above)" stroke-width="2" stroke-opacity=".8"/><path d="M13,1 L18,5 L13,9" fill="none" stroke="var(--above)" stroke-width="2" stroke-opacity=".35"/></svg>',"plenty (goes on, not shown)"),
+  grey: key('<svg width="22" height="10"><rect width="22" height="10" fill="var(--ink)" fill-opacity=".07"/><circle cx="6" cy="5" r="3.5" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.4"/></svg>',"enough (not compared)"),
+};
+
+let currentDay;
+function render(day){
+  currentDay = day;
+  const v = DAYS[day];
+  for(const p of PROTOS){
+    const res = radar(document.getElementById(`radar-${p.id}`), v, p);
+    document.getElementById(`sub-${p.id}`).textContent = `${day} · everything compatible (double counted)` +
+      (res.clipped ? ` · scale stops at ${res.maxPct} %` : "") +
+      (res.bands ? ` · scale in intervals: ${res.bands.map(([lo,h])=>`${lo}–${h}`).join(" | ")} %` : "") +
+      (p.mode==="trail" ? ` · ${res.over} groups over ${LIMIT} %: more than enough` : "");
+    document.getElementById(`leg-${p.id}`).innerHTML = K_DES+K_BEL+K_ABV+(p.mode==="cap"?"":p.mode==="trail"?K_TRAIL[p.style]:p.edge==="break"?K_BREAK:K_EDGE);
+  }
+  for(const btn of document.querySelectorAll("#limits button")) btn.setAttribute("aria-pressed", +btn.dataset.lim===LIMIT);
+  document.getElementById("table").innerHTML = `<table><tr><th>Day</th>${TYPES.map(t=>`<th>${t}</th>`).join("")}</tr>`+
+    Object.entries(DAYS).map(([d,vals])=>`<tr${d===day?' style="font-weight:600"':""}><td>${d}</td>${TYPES.map(t=>`<td>${vals[t]}</td>`).join("")}</tr>`).join("")+`</table>`;
+  for(const btn of document.querySelectorAll("#days button")) btn.setAttribute("aria-pressed", btn.dataset.day===day);
+}
+
+const seg = document.getElementById("days");
+Object.keys(DAYS).forEach(d=>{ const b=document.createElement("button"); b.textContent=d; b.dataset.day=d; b.onclick=()=>render(d); seg.appendChild(b); });
+const limSeg = document.getElementById("limits");
+[200,300,400].forEach(l=>{ const b=document.createElement("button"); b.textContent=`${l} %`; b.dataset.lim=l; b.onclick=()=>{ LIMIT=l; render(currentDay); }; limSeg.appendChild(b); });
+render(Object.keys(DAYS)[0]);
+</script>
+</body>
+</html>

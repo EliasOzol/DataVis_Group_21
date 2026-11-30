@@ -6,18 +6,14 @@ import {
 } from "./data";
 import { YearSlider } from "./components/YearSlider";
 import { BookingsPanel } from "./components/BookingsPanel";
-import { DataTable } from "./components/DataTable";
 import { RadarOverview } from "./components/RadarOverview";
-import { FutureNeed } from "./components/FutureNeed";
 import { SlotHeatmap } from "./components/SlotHeatmap";
 import { TypeRow } from "./components/TypeRow";
 import { CompatibilityRow } from "./components/CompatibilityRow";
-import { SelectionNumbers, type Selection } from "./components/SelectionNumbers";
+import type { Selection } from "./components/SelectionNumbers";
 import { ExploreView } from "./components/ExploreView";
-import { ExploreNumbers } from "./components/ExploreNumbers";
-import type { FocusInfo } from "./components/CycleChart";
 import { allocatePeriods, btColor, compatRadarValues, forecastPeriods, TEXTURED, type CompatMode } from "./compatibility";
-import type { BloodType, DemoData, ForecastPeriod, FutureNeed as FutureNeedData, Granularity, TimeRange, TypePeriod } from "./types";
+import type { BloodType, DemoData, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
@@ -69,8 +65,6 @@ export function App({ data }: { data: DemoData }) {
    *  Week = 52 weeks, Month = 12 months); the Season button switches to the four seasons [TEAM, 2026-11-13] */
   /** Explore opens with the typical overlay on, for now [TEAM, 2026-11-16, 4.6.23] */
   const [showTypical, setShowTypical] = useState(true);
-  /** Explore: values of the hovered / clicked circle position, shown in the Numbers card */
-  const [exploreInfo, setExploreInfo] = useState<FocusInfo | null>(null);
   /** Explore radar click: show only that type; clicking the only shown type again shows all types */
   const pickExplore = (bt: BloodType) =>
     setSelected((s) => (s.size === 1 && s.has(bt) ? new Set(BLOOD_TYPES) : new Set([bt])));
@@ -142,29 +136,6 @@ export function App({ data }: { data: DemoData }) {
     }
     return out;
   }, [dailyStock, asOf, data]);
-  /** Future need [TEAM, 2026-11-18]: stock now -> the END of the same 14-day stock forecast the charts and
-   *  the overview show (free, or free + quarantine), so the panel can't disagree with them. Replaces the
-   *  separate 40-day projection (demo_data.future_need; backtest: weak at 40 days, docs/FORECASTS.md 6). */
-  const futureNeed = useMemo((): FutureNeedData | null => {
-    const to = utcDay.offset(asOf, 1).getTime();
-    const from = utcDay.offset(asOf, -364).getTime();
-    let end: string | null = null;
-    const types: FutureNeedData["types"] = {};
-    for (const bt of BLOOD_TYPES) {
-      const td = inclQuarantine ? withQuarantine(data.types[bt]) : data.types[bt];
-      const last = td.forecast.at(-1);
-      const now = dailyStock[bt].filter((d) => d.t < to).at(-1);
-      if (!last || !now) continue;
-      end = last.date;
-      const year = dailyStock[bt].filter((d) => d.t >= from && d.t < to && d.v > 0).map((d) => d.v);
-      const low = quantile(year, 0.25);
-      types[bt] = {
-        now: Math.round(now.v), projected: Math.round(last.mid), lo: Math.round(last.lo), hi: Math.round(last.hi),
-        desired: td.desired, usualLow: low === undefined ? null : Math.round(low), usuallyBelow: usuallyBelow.has(bt),
-      };
-    }
-    return end ? { to: end, days: data.types[BLOOD_TYPES[0]].forecast.length, types } : null;
-  }, [data, inclQuarantine, dailyStock, asOf, usuallyBelow]);
   // Layer order bottom → top = the one blood-type order O-, O+, A-, A+, B-, B+, AB-, AB+
   // [TEAM, 2026-11-16; replaces the stability order of SPEC 4.5]. Colour check passes for it (5.1).
   const order = BLOOD_TYPES;
@@ -279,7 +250,9 @@ export function App({ data }: { data: DemoData }) {
     ? {
         title: "Overview: stock that could cover each group, % of desired",
         basis: compatMode === "split" ? "shared split (each unit once)" : "everything compatible (double counted)",
-        cap: compatMode === "full" ? 400 : undefined,
+        // all compatible added reaches ~4000 %: above 300 % = more than enough, chevrons » past the edge
+        // of the chart, actual % in the label (D2, docs/sketches/compat-radar-intervals.html) [user, 2026-11-30]
+        trailFrom: compatMode === "full" ? 300 : undefined,
       }
     : {};
   /** Overview subtitle. Nothing hovered: the overview shows the stock on one day (the last
@@ -313,17 +286,12 @@ export function App({ data }: { data: DemoData }) {
 
   // rows and table follow the menu order: Rh− first (TEAM, 2026-11-13)
   const shownTypes = MENU_ORDER.filter((bt) => selected.has(bt));
-  const fmt = PERIOD_FMT[granularity];
-  const tableRange: TimeRange = hovered
-    ? [hovered, periodEnd(hovered, granularity)]
-    : [focus, periodEnd(focus, granularity)];
   const rangeText = (r: TimeRange, g: Granularity = granularity) => {
     const f = PERIOD_FMT[g];
     const a = f(r[0]);
     const b = f(new Date(r[1].getTime() - 1));
     return a === b ? a : `${a} → ${b}`;
   };
-  const rangeLabel = hovered ? fmt(hovered) : `${fmt(focus)}${focus.getTime() === periodStart(asOf, granularity).getTime() ? " (latest)" : ""}`;
   /**
    * Props for one chart. A marked range (drag, or a click on one period) is highlighted on
    * all charts, but "Zoom in" zooms ONLY the chart it was pressed on [user, 2026-11-23;
@@ -359,9 +327,6 @@ export function App({ data }: { data: DemoData }) {
   };
   /** true when a chart is zoomed in at day level while the page shows weeks / months */
   const drilled = (k: ChartKey) => (zoomOf(k)?.granularity ?? granularity) !== granularity;
-  /** the Numbers card follows a marked range first, else the zoom */
-  const numSel = marked ?? selection;
-  const numG = numSel?.granularity ?? granularity;
   /** legend: measured typical error of the forecast, 1 day and the last day ahead, as % of desired,
    *  averaged over the blood types (backtest, SPEC 4.6.45 / 4.6.48) */
   const accuracyText = useMemo(() => {
@@ -450,8 +415,11 @@ export function App({ data }: { data: DemoData }) {
                 <summary>Compatible stock: {compatMode === "split" ? "Spread evenly" : "All compatible added"}</summary>
                 <div className="menu options">
                   {([
-                    ["split", "Spread evenly", "Every unit counted once, spread so the worst-off group is as high as possible"],
-                    ["full", "All compatible added", "All stock of every compatible type added up; the same units appear under several groups"],
+                    // explanations with an example [user, 2026-11-24: the short texts were not clear]
+                    ["split", "Spread evenly",
+                      "Every unit is counted once. Blood that several groups can receive (e.g. O−, which anyone can get) is shared out between them, so the group that is worst off gets as much as possible. Answers: can all groups be covered at the same time?"],
+                    ["full", "All compatible added",
+                      "Each group gets all the stock of every type it can receive. O− is counted under all 8 groups at once, so the same units appear several times and the groups do not add up. Answers: how much could each group get if it had first pick?"],
                   ] as const).map(([m, label, help]) => (
                     <button key={m} className="option" aria-pressed={compatMode === m}
                       onClick={(e) => { setCompatMode(m); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
@@ -463,11 +431,6 @@ export function App({ data }: { data: DemoData }) {
               </details>
             )}
           </div>
-        </div>
-        {/* centre: what the current view answers [user, 2026-11-24] */}
-        <div className="hcol hcenter view-q" aria-live="polite">
-          <span className="view-q-label">This view answers</span>
-          <span className="view-q-text">{VIEW_QUESTION[view](forecastDays)}</span>
         </div>
         <div className="hcol hright">
           <div className="hrow">
@@ -501,6 +464,11 @@ export function App({ data }: { data: DemoData }) {
 
       <div className="layout">
         <aside className="side">
+          {/* what the current view answers, above the overview [user, 2026-11-30; was in the header centre] */}
+          <div className="view-q" aria-live="polite">
+            <span className="view-q-label">This view answers</span>
+            <span className="view-q-text">{VIEW_QUESTION[view](forecastDays)}</span>
+          </div>
           {view === "explore" ? (
             // Explore: the charts add up the selected types. Click = only that type (again = all types),
             // double-click = add / remove, like the other pages.
@@ -511,32 +479,7 @@ export function App({ data }: { data: DemoData }) {
               usuallyBelow={view === "compat" ? undefined : usuallyBelow}
               usualRange={view === "compat" ? undefined : usualRange} />
           )}
-          {/* Numbers as a dropdown, closed at the start, so the left column (overview) does not
-              scroll; when open, only the numbers scroll [TEAM, 2026-11-16] */}
-          <details className="numbers-dd card">
-            <summary>Numbers</summary>
-            <div className="numbers-body">
-              {view === "explore" ? (
-                // Explore: the Numbers card follows the circles, not the per-day table
-                <ExploreNumbers info={exploreInfo} />
-              ) : numSel ? (
-                <SelectionNumbers selection={numSel} rangeLabel={rangeText(numSel.range, numG)} granularity={numG}
-                  agg={numG === granularity ? agg : aggDay} compatPeriods={numG === granularity ? compatPeriods : (compatZoom ?? compatPeriods)} compatMode={compatMode} order={order}
-                  history={numG === granularity ? history : historyDay} bookings={numG === granularity ? bookings : bookingsDay}
-                  hovered={hoveredFor(numG)} />
-              ) : (
-                <DataTable range={tableRange} rangeLabel={rangeLabel} granularity={granularity} types={shownTypes}
-                  agg={agg} bookings={bookings} history={history} hovered={hovered} />
-              )}
-            </div>
-          </details>
-          {/* Future need as a second dropdown under Numbers, closed at the start [TEAM, 2026-11-17] */}
-          {futureNeed && (
-            <details className="numbers-dd card">
-              <summary>In {futureNeed.days % 7 === 0 ? `${futureNeed.days / 7} weeks` : `${futureNeed.days} days`}: do we need more donors?</summary>
-              <div className="numbers-body"><FutureNeed need={futureNeed} /></div>
-            </details>
-          )}
+          {/* Values (Numbers) dropdown and Future need dropdown removed [user, 2026-11-30] */}
         </aside>
 
         <main className="main" ref={mainRef}>
@@ -547,7 +490,7 @@ export function App({ data }: { data: DemoData }) {
                   onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
               </div>
               <ExploreView data={data} bookingHistory={bookingHist} inclQuarantine={inclQuarantine} types={shownTypes}
-                showTypical={showTypical} range={range} onNumbers={setExploreInfo} />
+                showTypical={showTypical} range={range} />
             </>
           ) : (<>
           <div className="sticky-stack">
@@ -560,20 +503,25 @@ export function App({ data }: { data: DemoData }) {
               <span key={bt} className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={btColor(bt)} />
                 {TEXTURED.has(bt) && <rect width="12" height="12" rx="2" fill="url(#texture)" />}</svg>{bt}</span>
             ))}
-            <span className="key"><svg width="22" height="14"><g filter="url(#blur-soft)" opacity="0.55">
-              <rect x="1" y="7" width="20" height="5" fill={btColor("O+")} /><rect x="1" y="2" width="20" height="5" fill={btColor("A+")} /></g></svg>forecast</span>
+            {/* forecast: pale layers with dotted top edges, no blur (sketch C) [user, 2026-11-30] */}
+            <span className="key"><svg width="22" height="14">
+              <rect x="1" y="7" width="20" height="5" fill={btColor("O+")} fillOpacity={0.28} /><rect x="1" y="2" width="20" height="5" fill={btColor("A+")} fillOpacity={0.28} />
+              <line x1="1.5" x2="21" y1="2" y2="2" stroke={btColor("A+")} strokeWidth="1.6" strokeDasharray="1.5 3" strokeLinecap="round" />
+              <line x1="1.5" x2="21" y1="7" y2="7" stroke={btColor("O+")} strokeWidth="1.6" strokeDasharray="1.5 3" strokeLinecap="round" /></svg>forecast</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--ink-2)" strokeDasharray="5 4" strokeWidth="1.4" /></svg>desired</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
           </div>
           ) : (
           <div className="legend card" style={{ padding: "8px 12px" }}>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--stock)" strokeWidth="2" /></svg>stock{inclQuarantine ? " + quarantine" : ""}</span>
-            <span className="key"><svg width="22" height="12"><rect x="0" y="2" width="22" height="8" fill="var(--stock)" opacity="0.18" filter="url(#blur-soft)" /><rect x="0" y="5" width="22" height="2" fill="var(--stock)" opacity="0.75" filter="url(#blur-line)" /></svg>forecast{accuracyText}</span>
+            {/* forecast in grey, as its own part after a gap [user, 2026-11-30] */}
+            <span className="key"><svg width="22" height="12"><rect x="0.5" y="2.5" width="21" height="7" fill="var(--fc-band)" stroke="var(--fc)" strokeWidth="0.8" /></svg>forecast: stock probably in this range{accuracyText}</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--usage)" /></svg>used</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated</span>
-            <span className="key"><svg width="16" height="14"><g filter="url(#blur-soft)" opacity="0.55"><rect x="2" y="3" width="5" height="9" fill="var(--usage)" /><rect x="8" y="5" width="5" height="7" fill="var(--donations)" /></g></svg>used / donated ahead</span>
+            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc)" /></svg>used (forecast)</span>
+            <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc-2)" /></svg>donated (forecast)</span>
           </div>
           )}
           {/* only one chart zooms, so its "← Back" sits on that chart (ZoomBar), not under the sticky bar */}

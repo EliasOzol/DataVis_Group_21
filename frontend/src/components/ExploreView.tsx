@@ -27,7 +27,7 @@ interface Props {
   /** time window (slider above the charts): only days inside it are used */
   range: TimeRange;
   /** values of the hovered weekday, for the Numbers card (null = nothing yet) */
-  onNumbers: (info: FocusInfo | null) => void;
+  onNumbers?: (info: FocusInfo | null) => void;
 }
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -160,14 +160,14 @@ export function ExploreView({ data, bookingHistory, inclQuarantine, types: sel, 
   const varName = VARS.find(([k]) => k === v)![1];
 
   // the Numbers card belongs to the data shown; clear it when that changes
-  useEffect(() => { onNumbers(null); },
+  useEffect(() => { onNumbers?.(null); },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- clear on these changes only
     [v, mode, selKey, range, inclQuarantine]);
 
   /** Numbers card for one weekday: every week's value there, newest first */
   const focusDay = (i: number) => {
     const t = typical[i];
-    onNumbers({
+    onNumbers?.({
       chart: `${varName} · ${who}`, position: DAYS[i]!, pinned: false,
       rowHead: "Week of", valueHead: `${UNIT[v]} (vs week average)`,
       rows: [...weeks].reverse().filter((w) => w.values[i] !== null).map((w) => ({
@@ -225,7 +225,7 @@ function WeekLines({ weeks, typical, showTypical, colorOf, unit, onDay }: {
   return (
     <div className="card" ref={ref} style={{ position: "relative" }}>
       <h3>Week rhythm, one line per week</h3>
-      <Info><p>Monday to Sunday from left to right. Each thin line is one week, coloured by its year; its height is how far that day was above or below the average of its own week, so weeks at very different levels can be compared. Hover a weekday for its numbers (also in the Numbers card).</p></Info>
+      <Info><p>Monday to Sunday from left to right. Each thin line is one week, coloured by its year; its height is how far that day was above or below the average of its own week, so weeks at very different levels can be compared. Hover a weekday for its numbers (also in the Values card).</p></Info>
       <p className="sub">{unit}, each day as % above / below its own week's average · {weeks.length} weeks</p>
       <svg width={W} height={H} role="img" aria-label="One line per week, Monday to Sunday, as percent of the week's average"
         onPointerMove={(e) => {

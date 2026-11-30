@@ -47,7 +47,7 @@ export function DataTable(p: Props) {
 
   return (
     <div className="card">
-      <h2>Numbers: {p.rangeLabel}</h2>
+      <h2>Value range: {p.rangeLabel}</h2>
       <div className="tablewrap">
         <table className="nums">
           <thead>

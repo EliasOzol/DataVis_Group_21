@@ -14,19 +14,24 @@ import { BLOOD_TYPES, type BloodType, type FutureNeed as Need, type FutureNeedTy
 const DAY = utcFormat("%d %b");
 
 /** small types: the forecast is no better than "stock stays as today" for them (forecast backtest,
- *  docs/FORECASTS.md 2), so a drop is shown in grey, not as a warning [TEAM, 2026-11-18] */
+ *  docs/FORECASTS.md 2), so a drop is not shown as a bold warning [TEAM, 2026-11-18; was grey,
+ *  now the "usually below" colour, user 2026-11-30] */
 const SMALL: ReadonlySet<BloodType> = new Set(["B-", "AB+", "AB-"]);
 
-function signal(bt: BloodType, t: FutureNeedType): { text: string; tone: "need" | "ok" | "dim" } {
+function signal(bt: BloodType, t: FutureNeedType): { text: string; tone: "need" | "usual" | "ok" | "at" } {
   const pct = Math.round((100 * t.projected) / t.desired);
   const drop = t.projected < t.now * 0.85;
-  const warn = SMALL.has(bt) ? "dim" : "need";
+  // below-desired signals in the overview's "usually below" colour, not grey [user, 2026-11-30];
+  // the small types stay non-bold, so they still read as the weaker signal
+  const warn = SMALL.has(bt) ? "usual" : "need";
   // soft wording (TEAM, 2026-11-18): a forecast, not a count of missing donors
   if (drop && t.usualLow !== null && t.projected < t.usualLow) return { text: `▼ may run low · ${pct} %`, tone: warn };
-  // % = forecast as % of desired; ▽ = usually below, as in the overview
   if (drop) return { text: `▼ heading down · ${pct} %`, tone: warn };
-  if (pct >= 100) return { text: `▲ fine · ${pct} %`, tone: "ok" };
-  return { text: t.usuallyBelow ? `▽ steady · ${pct} %` : `steady · ${pct} %`, tone: "dim" };
+  // % = forecast as % of desired. No own words: the overview legend's names and marks
+  // (above / at / below desired, usually below) [user, 2026-11-30; were "fine" / "steady"]
+  if (pct > 100) return { text: `▲ above desired · ${pct} %`, tone: "ok" };
+  if (pct === 100) return { text: `● at desired · ${pct} %`, tone: "at" };
+  return t.usuallyBelow ? { text: `▽ usually below · ${pct} %`, tone: "usual" } : { text: `▼ below desired · ${pct} %`, tone: "need" };
 }
 
 /** px from a mark (bar end, desired line) within which the readout names that mark */

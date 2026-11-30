@@ -28,6 +28,11 @@
   --desired: #898781;
   --avg: #7a7974; /* average stock line: thin, solid, muted (4.6.5) */
   --panel: rgba(11, 11, 11, 0.035); /* faint panel behind each part of a split chart (4.7.3, A3) */
+  /* forecast in grey, not in colour, so it is not read as fact [user, 2026-11-30; sketch
+     docs/sketches/type-forecast-split.html]: used ahead = darker grey, donated ahead = lighter grey */
+  --fc: #9a9992;
+  --fc-2: #c9c8c1;
+  --fc-band: rgba(120, 119, 112, 0.16);
   --below: #b84d16; /* below desired: orange (4.6.24), always with ▼ icon + text (V6) */
   --hover: rgba(11, 11, 11, 0.06);
   --brush: rgba(42, 120, 214, 0.12);
@@ -82,6 +87,9 @@
     --desired: #898781;
     --avg: #a5a49b;
     --panel: rgba(255, 255, 255, 0.04);
+    --fc: #8d8c86;
+    --fc-2: #5b5a56;
+    --fc-band: rgba(200, 199, 190, 0.13);
     --hover: rgba(255, 255, 255, 0.07);
     --brush: rgba(57, 135, 229, 0.18);
     --demo-bg: #3a2e10;
@@ -125,13 +133,14 @@ header.bar h1 { font-size: 22px; margin: 0; font-weight: 700; } /* bigger title 
    page, whatever the side columns hold, so switching pages does not move it */
 /* left = title + blood types (one line) · centre = Reset view etc. · right = date, View, Period [TEAM, 2026-11-16] */
 header.bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; }
-/* centre: box with the question the current view answers [user, 2026-11-24] */
-header.bar .view-q {
-  justify-self: center; align-self: center; gap: 2px; max-width: 420px; text-align: center;
+/* box with the question the current view answers, top of the left column above the overview
+   [user, 2026-11-24; moved from the header centre, user 2026-11-30] */
+.view-q {
+  display: flex; flex-direction: column; gap: 2px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--page); padding: 6px 12px;
 }
-header.bar .view-q-label { font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
-header.bar .view-q-text { font-size: 13px; color: var(--ink); }
+.view-q-label { font-size: 11px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink); } /* bold title [user, 2026-11-30] */
+.view-q-text { font-size: 13px; color: var(--ink); }
 header.bar .hright { justify-self: end; }
 header.bar .hcol { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 header.bar .hcenter { align-items: center; align-self: end; }
@@ -213,7 +222,9 @@ header.bar .asof { color: var(--ink-2); font-size: 13px; }
 .need-cursor { position: absolute; top: -4px; bottom: -4px; width: 1px; background: var(--ink); pointer-events: none; }
 .need-signal { font-size: 11.5px; margin: 2px 0 0 36px; }
 .need-signal.need { color: var(--below); font-weight: 600; }
+.need-signal.usual { color: var(--below); font-weight: 400; }
 .need-signal.ok { color: var(--above); }
+.need-signal.at { color: var(--ink); }
 .need-signal.dim, .future-need .muted { color: var(--muted); font-weight: 400; }
 /* one scroll area in the side column: its tables do not scroll on their own */
 .side .tablewrap { max-height: none; overflow: visible; }
@@ -335,7 +346,7 @@ select.pick { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px soli
 .dropdown .types { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 4px 12px; justify-content: start; }
 .dropdown .quick { display: flex; gap: 6px; margin-top: 6px; }
 /* dropdown with one-choice options (Compatibility: compatible stock) */
-.dropdown .menu.options { gap: 4px; padding: 6px; width: 290px; }
+.dropdown .menu.options { gap: 4px; padding: 6px; width: 340px; }
 .dropdown .option {
   display: grid; gap: 2px; text-align: left; cursor: pointer;
   border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 6px 8px;
@@ -434,6 +445,7 @@ header.bar .hleft > .group { flex-wrap: nowrap; white-space: nowrap; }
 /* Bookings view: title + Numbers / Percentage switch of the slot heatmaps [user, 2026-11-24] */
 .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .slot-head .sub { margin: 0; }
+.slot-switches { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* overview legend: hover / focus a key for what it means [user, 2026-11-24] */
 .legend .key[data-tip] { position: relative; cursor: help; }

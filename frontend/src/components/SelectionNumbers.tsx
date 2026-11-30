@@ -127,7 +127,7 @@ export function SelectionNumbers(p: Props) {
 
   return (
     <div className="card">
-      <h2>Numbers: {title} <span className="help" tabIndex={0}
+      <h2>Value range: {title} <span className="help" tabIndex={0}
         title={'Selected on that chart only. Use "← Back" on the chart to go back.\nItalic = forecast. ~ = includes an estimated "<5" value.'}>?</span></h2>
       {body}
     </div>

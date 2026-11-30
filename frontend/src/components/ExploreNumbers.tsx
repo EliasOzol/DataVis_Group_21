@@ -9,14 +9,14 @@ export function ExploreNumbers({ info }: { info: FocusInfo | null }) {
   if (!info) {
     return (
       <div className="card">
-        <h2>Numbers</h2>
+        <h2>Values</h2>
         <p className="sub" style={{ margin: 0 }}>Hover a weekday in the week rhythm charts to see every week's value on that day.</p>
       </div>
     );
   }
   return (
     <div className="card">
-      <h2>Numbers: {info.chart} · {info.position}{info.pinned ? " (pinned)" : ""} <span className="help" tabIndex={0}
+      <h2>Values: {info.chart} · {info.position}{info.pinned ? " (pinned)" : ""} <span className="help" tabIndex={0}
         title={'Every week on this weekday, newest first.\n~ = includes an estimated "<5" value.'}>?</span></h2>
       <div className="tablewrap">
         <table className="nums">

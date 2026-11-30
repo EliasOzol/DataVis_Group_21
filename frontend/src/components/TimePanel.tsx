@@ -47,14 +47,33 @@ interface Props {
   padBottom?: number;
   /** y pieces of the recorded | forecast divider (a split chart breaks it in the gap); default: full height */
   nowSegments?: [number, number][];
+  /** px of empty space between the recorded part and the forecast part (at the end of the data date),
+   *  so they read as two parts [user, 2026-11-30]; the divider line is then left out */
+  gap?: number;
   label: string;
-  children: (x: ScaleTime<number, number>, innerH: number) => ReactNode;
+  /** `cut`: x of the gap's left / right edge when there is a gap in view */
+  children: (x: ScaleTime<number, number>, innerH: number, cut: [number, number] | null) => ReactNode;
 }
 
 export function TimePanel(p: Props) {
   const innerW = Math.max(10, p.width - MARGIN.left - MARGIN.right);
   const innerH = p.height - MARGIN.top - MARGIN.bottom - (p.padBottom ?? 0);
-  const x = scaleUtc().domain(p.window).range([0, innerW]);
+  // with a gap: a two-piece time scale, [start, cut] and [cut, end], with `gap` px between them
+  // the gap sits at the end of the data date itself, also at week / month: a period that is partly
+  // recorded is split, its recorded days left of the gap and its forecast rest right of it [user, 2026-11-30]
+  const cutAt = periodEnd(periodStart(p.asOf, "day"), "day");
+  const [w0, w1] = p.window;
+  const withGap = !!p.gap && cutAt > w0 && cutAt < w1;
+  const x = (() => {
+    if (!withGap) return scaleUtc().domain(p.window).range([0, innerW]);
+    const g = p.gap!;
+    const xc = ((cutAt.getTime() - w0.getTime()) / (w1.getTime() - w0.getTime())) * (innerW - g);
+    return scaleUtc().domain([w0, cutAt, new Date(cutAt.getTime() + 1), w1]).range([0, xc, xc + g, innerW]);
+  })();
+  const cut: [number, number] | null = withGap ? [x(cutAt), x(cutAt) + p.gap!] : null;
+  /** x of something that STARTS at d: the cut moment itself is the end of the recorded part (left of
+   *  the gap), so a period starting there begins at the right edge of the gap */
+  const xStart = (d: Date) => (cut && d >= cutAt ? Math.max(x(d), cut[1]) : x(d));
   const axisRef = useRef<SVGGElement>(null);
   const [dragFrom, setDragFrom] = useState<Date | null>(null);
   /** range while dragging; handed to onBrush only on release (the chart may zoom then) */
@@ -90,6 +109,10 @@ export function TimePanel(p: Props) {
     }
     const sel = select(axisRef.current).call(axis);
     sel.selectAll(".tick line").attr("y2", 4);
+    // with a gap: forecast dates muted and in italics, like the forecast part (sketch D) [user, 2026-11-30]
+    sel.selectAll<SVGGElement, Date>(".tick").select("text")
+      .style("fill", (d) => (withGap && d >= cutAt ? "var(--muted)" : null))
+      .style("font-style", (d) => (withGap && d >= cutAt ? "italic" : null));
     if (zoomed) {
       // tick line = period boundary; label moved to the middle of its period
       sel.selectAll<SVGTextElement, Date>(".tick text")
@@ -102,7 +125,7 @@ export function TimePanel(p: Props) {
     return periodStart(x.invert(clientX - box.left), p.granularity);
   };
 
-  const hx0 = p.hovered ? x(p.hovered) : null;
+  const hx0 = p.hovered ? xStart(p.hovered) : null;
   const hx1 = p.hovered ? x(periodEnd(p.hovered, p.granularity)) : null;
   const nowX = x(periodEnd(periodStart(p.asOf, "day"), "day"));
 
@@ -117,17 +140,17 @@ export function TimePanel(p: Props) {
       <svg width={p.width} height={p.height} role="img" aria-label={p.label} style={{ display: "block" }}>
         <g transform={`translate(${MARGIN.left},${MARGIN.top})`}>
           {shownBrush && (
-            <rect x={x(shownBrush[0])} width={Math.max(0, x(shownBrush[1]) - x(shownBrush[0]))} y={0} height={innerH}
+            <rect x={xStart(shownBrush[0])} width={Math.max(0, x(shownBrush[1]) - xStart(shownBrush[0]))} y={0} height={innerH}
               fill="var(--brush)" stroke="var(--donations)" strokeOpacity={0.5} />
           )}
           {hx0 !== null && hx1 !== null && (
             <rect x={hx0} width={Math.max(1, hx1 - hx0)} y={0} height={innerH} fill="var(--hover)" />
           )}
           {/* recorded | forecast divider */}
-          {nowX >= 0 && nowX <= innerW && (p.nowSegments ?? [[0, innerH]]).map(([a, b]) => (
+          {!p.gap && nowX >= 0 && nowX <= innerW && (p.nowSegments ?? [[0, innerH]]).map(([a, b]) => (
             <line key={a} x1={nowX} x2={nowX} y1={a} y2={b} stroke="var(--axis)" />
           ))}
-          {p.children(x, innerH)}
+          {p.children(x, innerH, cut)}
           {p.showAxis !== false && <g ref={axisRef} transform={`translate(0,${innerH})`} />}
           {/* the marked range's dates are only in its box, not above the area (TEAM, 2026-11-16) */}
           <rect

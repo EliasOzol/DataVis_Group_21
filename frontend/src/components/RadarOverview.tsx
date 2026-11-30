@@ -27,6 +27,10 @@ interface Props {
   basis?: string;
   /** largest % the scale shows; bigger values sit on the rim, their label keeps the true % */
   cap?: number;
+  /** "more than enough" from this % on (D2 of docs/sketches/compat-radar-intervals.html, user 2026-11-30):
+   *  the scale ends here (the edge of the chart); types above it sit on that edge with chevrons » pointing
+   *  out ("goes on, not to scale"). Their label still shows the actual %. Replaces `cap`. */
+  trailFrom?: number;
   /** replaces the click instructions in the subtitle (Explore: click picks the type for the charts) */
   hint?: string;
   /** types that are below desired on >= 90 % of days in the last 12 months (hollow ▼ when below) */
@@ -42,6 +46,7 @@ const TIP = {
   usuallyBelow: "Below desired now, but that is normal for this type: it was below desired on at least 90 % of the days in the last 12 months.",
   above: "Stock is over the desired level for this type (over 100 %).",
   at: "Stock is exactly at the desired level (rounds to 100 %).",
+  plenty: "More than enough: the stock is above the edge of the chart. The chevrons mean it goes on, but the distance is not to scale; the actual % is written under the blood type.",
   usual: "The shaded band shows where each type's stock normally is: the middle 50 % of the days in the last 12 months. Outside the band = unusually high or low for that type.",
 } as const;
 
@@ -54,7 +59,7 @@ const RING_STEPS = [50, 100, 150, 200, 300, 400];
 /** A single click waits this long, so a double-click can cancel it (no jump before a show/hide). */
 const DOUBLE_CLICK_MS = 250;
 
-export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel, title, basis, cap = Infinity, usuallyBelow, usualRange }: Props) {
+export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel, title, basis, cap = Infinity, trailFrom, usuallyBelow, usualRange }: Props) {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (pending.current) clearTimeout(pending.current); }, []);
   const click = (bt: BloodType) => {
@@ -65,10 +70,14 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
     if (pending.current) { clearTimeout(pending.current); pending.current = null; }
     onToggle(bt);
   };
-  const maxPct = Math.min(cap, Math.max(150, ...values.map((v) => v.pct ?? 0)));
-  const clipped = values.some((v) => (v.pct ?? 0) > maxPct);
+  const trail = trailFrom !== undefined;
+  /** D2: the scale ends at `trailFrom` a bit inside R, leaving room for the chevrons before the labels */
+  const INNER = trail ? R * 0.84 : R;
+  const maxPct = trail ? trailFrom : Math.min(cap, Math.max(150, ...values.map((v) => v.pct ?? 0)));
+  const clipped = !trail && values.some((v) => (v.pct ?? 0) > maxPct);
+  const anyOver = trail && values.some((v) => (v.pct ?? 0) > maxPct);
   const RINGS = RING_STEPS.filter((p) => p <= maxPct);
-  const r = (pct: number) => (Math.min(pct, maxPct) / maxPct) * R;
+  const r = (pct: number) => (Math.max(0, Math.min(pct, maxPct)) / maxPct) * INNER;
   const n = values.length;
   const angle = (i: number) => (2 * Math.PI * i) / n;
   const isForecast = values.some((v) => v.isForecast);
@@ -100,19 +109,24 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
       <p className="sub">
         {periodLabel} · {basis ?? (isForecast ? "forecast" : "recorded")}
         {clipped ? ` · scale stops at ${maxPct} %` : ""}
+        {anyOver ? ` · over ${maxPct} % = more than enough (not to scale)` : ""}
       </p>
       {/* side padding so the left / right labels are not cut off [TEAM, 2026-11-16] */}
       <svg width="100%" viewBox={`${-PAD} 0 ${SIZE + 2 * PAD} ${SIZE}`} role="img" aria-label="Radar overview of stock as percent of desired">
         <g transform={`translate(${SIZE / 2},${SIZE / 2})`}>
-          {RINGS.filter((p) => p !== 100).map((p) => (
-            <g key={p}>
-              <path d={ring(p)} fill="none" stroke="var(--grid)" />
-              <text x={3} y={-r(p) - 2}>{p} %</text>
-            </g>
-          ))}
+          {RINGS.filter((p) => p !== 100).map((p) => {
+            /** D2: the last ring is the edge of the chart, drawn stronger */
+            const edge = trail && p === maxPct;
+            return (
+              <g key={p}>
+                <path d={ring(p)} fill="none" stroke={edge ? "var(--ink-2)" : "var(--grid)"} strokeWidth={edge ? 1.4 : 1} />
+                <text x={3} y={-r(p) - 2} style={edge ? { fill: "var(--ink-2)", fontWeight: 600 } : undefined}>{p} %</text>
+              </g>
+            );
+          })}
           {values.map((_, i) => {
             const a = angle(i) - Math.PI / 2;
-            return <line key={i} x2={Math.cos(a) * R} y2={Math.sin(a) * R} stroke="var(--grid)" />;
+            return <line key={i} x2={Math.cos(a) * INNER} y2={Math.sin(a) * INNER} stroke="var(--grid)" />;
           })}
           {band && <path d={band} fill="var(--usual)" fillRule="evenodd" stroke="none" />}
           {/* desired stock = 100 % ring, dashed (V5) */}
@@ -126,6 +140,8 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
             const below = v.pct !== null && !atDesired && v.pct < 100;
             /** below now, and below on most days anyway: hollow ▼, muted label (Option B) */
             const usualBelow = below && usual(v);
+            /** D2: above the edge of the chart (more than enough); the label keeps the actual % [user, 2026-11-30] */
+            const over = trail && v.pct !== null && v.pct > maxPct;
             const pr = r(v.pct ?? 0);
             const lx = Math.cos(a) * (R + 30);
             const ly = Math.sin(a) * (R + 30);
@@ -152,8 +168,19 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
                     <path d={below ? "M-6,-4 L6,-4 L0,6 Z" : "M-6,4 L6,4 L0,-6 Z"}
                       transform={`translate(${Math.cos(a) * pr},${Math.sin(a) * pr})`}
                       fill={usualBelow ? "var(--surface)" : below ? "var(--below)" : "var(--above)"}
+                      fillOpacity={over ? 0.55 : 1}
                       stroke={usualBelow ? "var(--below)" : "var(--surface)"} strokeWidth={1.5} />
                   )}
+                  {/* D2: more than enough = chevrons pointing out past the edge, the outer one fainter
+                      (same for every such type: not to scale) */}
+                  {over && [0, 1].map((k) => {
+                    const rr = INNER + 7 + k * 8;
+                    return (
+                      <path key={k} d="M-3,-5 L3,0 L-3,5" fill="none" stroke="var(--above)" strokeWidth={2}
+                        strokeLinecap="round" strokeLinejoin="round" strokeOpacity={k ? 0.35 : 0.8}
+                        transform={`translate(${Math.cos(a) * rr},${Math.sin(a) * rr}) rotate(${(a * 180) / Math.PI})`} />
+                    );
+                  })}
                   <rect x={lx - 38} y={ly - 17} width={76} height={34} rx={6}
                     fill={on ? "var(--hover)" : "transparent"} stroke={on ? "var(--ink-2)" : "var(--grid)"}
                     strokeDasharray={on ? undefined : "2 2"} />
@@ -186,6 +213,10 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
           {band && (
             <span className="key" tabIndex={0} data-tip={TIP.usual}>
               <span className="ico"><svg width="22" height="10"><rect width="22" height="10" fill="var(--usual)" /></svg></span>usual range</span>
+          )}
+          {anyOver && (
+            <span className="key" tabIndex={0} data-tip={TIP.plenty}>
+              <span className="ico"><svg width="22" height="10"><path d="M5,1 L10,5 L5,9" fill="none" stroke="var(--above)" strokeWidth="2" strokeOpacity={0.8} strokeLinecap="round" strokeLinejoin="round" /><path d="M13,1 L18,5 L13,9" fill="none" stroke="var(--above)" strokeWidth="2" strokeOpacity={0.35} strokeLinecap="round" strokeLinejoin="round" /></svg></span>more than enough</span>
           )}
         </div>
       </div>
