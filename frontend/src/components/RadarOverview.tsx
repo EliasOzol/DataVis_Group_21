@@ -71,8 +71,9 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
     onToggle(bt);
   };
   const trail = trailFrom !== undefined;
-  /** D2: the scale ends at `trailFrom` a bit inside R, leaving room for the chevrons before the labels */
-  const INNER = trail ? R * 0.84 : R;
+  /** D2: the scale ends at `trailFrom` a bit inside R, leaving room for the chevrons before the labels
+   *  (0.9 R: as close to the Per blood type size as the chevrons allow) [user, 2026-12-01] */
+  const INNER = trail ? R * 0.9 : R;
   const maxPct = trail ? trailFrom : Math.min(cap, Math.max(150, ...values.map((v) => v.pct ?? 0)));
   const clipped = !trail && values.some((v) => (v.pct ?? 0) > maxPct);
   const anyOver = trail && values.some((v) => (v.pct ?? 0) > maxPct);
@@ -114,16 +115,13 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
       {/* side padding so the left / right labels are not cut off [TEAM, 2026-11-16] */}
       <svg width="100%" viewBox={`${-PAD} 0 ${SIZE + 2 * PAD} ${SIZE}`} role="img" aria-label="Radar overview of stock as percent of desired">
         <g transform={`translate(${SIZE / 2},${SIZE / 2})`}>
-          {RINGS.filter((p) => p !== 100).map((p) => {
-            /** D2: the last ring is the edge of the chart, drawn stronger */
-            const edge = trail && p === maxPct;
-            return (
-              <g key={p}>
-                <path d={ring(p)} fill="none" stroke={edge ? "var(--ink-2)" : "var(--grid)"} strokeWidth={edge ? 1.4 : 1} />
-                <text x={3} y={-r(p) - 2} style={edge ? { fill: "var(--ink-2)", fontWeight: 600 } : undefined}>{p} %</text>
-              </g>
-            );
-          })}
+          {/* rings, the outer edge included, look the same as in the Per blood type overview [user, 2026-12-01] */}
+          {RINGS.filter((p) => p !== 100).map((p) => (
+            <g key={p}>
+              <path d={ring(p)} fill="none" stroke="var(--grid)" />
+              <text x={3} y={-r(p) - 2}>{p} %</text>
+            </g>
+          ))}
           {values.map((_, i) => {
             const a = angle(i) - Math.PI / 2;
             return <line key={i} x2={Math.cos(a) * INNER} y2={Math.sin(a) * INNER} stroke="var(--grid)" />;
@@ -168,7 +166,6 @@ export function RadarOverview({ values, selected, onToggle, onOpen, periodLabel,
                     <path d={below ? "M-6,-4 L6,-4 L0,6 Z" : "M-6,4 L6,4 L0,-6 Z"}
                       transform={`translate(${Math.cos(a) * pr},${Math.sin(a) * pr})`}
                       fill={usualBelow ? "var(--surface)" : below ? "var(--below)" : "var(--above)"}
-                      fillOpacity={over ? 0.55 : 1}
                       stroke={usualBelow ? "var(--below)" : "var(--surface)"} strokeWidth={1.5} />
                   )}
                   {/* D2: more than enough = chevrons pointing out past the edge, the outer one fainter

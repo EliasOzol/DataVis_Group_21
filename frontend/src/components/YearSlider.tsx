@@ -17,6 +17,9 @@ interface Props {
   value: TimeRange;
   onChange: (r: TimeRange) => void;
   onReset: () => void;
+  /** text of the reset button, e.g. "Last 6 weeks + forecast", and its hover title [user, 2026-11-30] */
+  resetLabel?: string;
+  resetTitle?: string;
 }
 
 const fmt = utcFormat("%d %b %Y");
@@ -28,7 +31,7 @@ export function rangeFrom(moving: number, fixed: number, total: number): [number
   return v < fixed ? [v, fixed] : [fixed, v];
 }
 
-export function YearSlider({ start, end, value, onChange, onReset }: Props) {
+export function YearSlider({ start, end, value, onChange, onReset, resetLabel = "Latest weeks", resetTitle }: Props) {
   const total = Math.max(1, utcDay.count(start, end));
   const a = utcDay.count(start, value[0]);
   const b = utcDay.count(start, value[1]);
@@ -129,7 +132,7 @@ export function YearSlider({ start, end, value, onChange, onReset }: Props) {
       </div>
       <div className="slider-quick">
         <button className="linkbtn" onClick={() => onChange([start, end])}>All years</button>
-        <button className="linkbtn" onClick={onReset}>Latest weeks</button>
+        <button className="linkbtn" onClick={onReset} title={resetTitle}>{resetLabel}</button>
       </div>
     </div>
   );

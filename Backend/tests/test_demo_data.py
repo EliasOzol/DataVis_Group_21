@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np  # noqa: E402
 
-from demo_data import booking_slots, bookings_history, stock_baseline  # noqa: E402
+from demo_data import booking_slots, bookings_history, fill_stock_gaps, stock_baseline, stock_gap_days  # noqa: E402
 
 SAMPLE_BOOKINGS = (
     "﻿Dato - bookingtid;Bookingstatus;Donor bookinger ProSang, antal\r\n"
@@ -146,3 +146,42 @@ def test_booking_slots_groups_half_hours_and_stops_at_as_of(tmp_path: Path) -> N
     # 07:30 half hour: 5 booked + 2 free, 2 slot times offered; 08:00: 6 booked, 1 cancelled,
     # Ombooket not counted, 1 slot time offered (08:05 had only a cancellation)
     assert rows[0]["s"] == [[450, 5, 2, 0, 2], [480, 6, 0, 1, 1]]
+
+
+def _days(values: list[float]) -> pd.Series:
+    return pd.Series(values, index=pd.date_range("2026-01-01", periods=len(values)), dtype=float)
+
+
+def test_stock_gaps_are_days_where_every_type_is_zero() -> None:
+    rec = pd.DataFrame({
+        "date": pd.to_datetime(["2026-01-01"] * 2 + ["2026-01-02"] * 2),
+        "blood_type": ["O-", "O+"] * 2,
+        "stock": [0, 5, 0, 0],
+    })
+    assert list(stock_gap_days(rec)) == [pd.Timestamp("2026-01-02")]
+
+
+def test_fill_follows_used_and_donated_and_meets_both_ends() -> None:
+    # gap on days 1-2; donated (released next day) and used exactly explain the change 100 -> 94
+    stock = _days([100, 0, 0, 94])
+    don = _days([4, 0, 0, 0])
+    use = _days([0, 2, 4, 4])
+    out = fill_stock_gaps(stock, don, use, pd.DatetimeIndex(stock.index[1:3]))
+    assert list(out) == [100, 102, 98, 94]
+
+
+def test_fill_spreads_the_unexplained_change_over_the_gap() -> None:
+    # no flows, but stock rises 100 -> 130: the gap days get a straight line between the ends
+    stock = _days([100, 0, 0, 130])
+    zero = _days([0, 0, 0, 0])
+    out = fill_stock_gaps(stock, zero, zero, pd.DatetimeIndex(stock.index[1:3]))
+    assert list(out) == [100, 110, 120, 130]
+
+
+def test_fill_never_below_zero_and_leaves_other_days() -> None:
+    stock = _days([3, 0, 0, 0, 7])
+    don = _days([0, 0, 0, 0, 0])
+    use = _days([0, 20, 20, 20, 0])
+    out = fill_stock_gaps(stock, don, use, pd.DatetimeIndex(stock.index[1:2]))
+    assert out.iloc[1] >= 0
+    assert list(out.iloc[2:]) == [0, 0, 7]

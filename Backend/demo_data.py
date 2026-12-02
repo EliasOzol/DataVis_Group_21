@@ -432,6 +432,47 @@ def flow_forecast(sub: pd.DataFrame, as_of: pd.Timestamp, booked: pd.Series,
     return out
 
 
+def stock_gap_days(rec: pd.DataFrame) -> pd.DatetimeIndex:
+    """Reporting gaps: days where EVERY blood type has free stock 0 (not a real count; a single
+    type at 0 is a real low value, often a '<5' draw) [user, 2026-12-01]."""
+    p = rec.pivot_table(index="date", columns="blood_type", values="stock")
+    return pd.DatetimeIndex(p.index[(p == 0).all(axis=1)])
+
+
+def fill_stock_gaps(stock: pd.Series, don: pd.Series, use: pd.Series,
+                    gaps: pd.DatetimeIndex) -> pd.Series:
+    """Estimated stock on gap days from the used and donated units [user, 2026-12-01].
+
+    Walks forward from the last real stock before the gap: stock(t) = stock(t-1) + donated(t-1)
+    - used(t) (donated units are released ~1 day after drawing, as in project_stock). The walk
+    misses the first real stock after the gap by some amount (losses, quarantine, transfers);
+    that miss is spread evenly over the gap days, so the line meets the real values at both ends.
+    A gap with no real stock after it is only walked forward. Never below 0. All series are
+    daily and indexed by date; returns `stock` with the gap days replaced.
+    """
+    out = stock.astype(float).copy()
+    d = don.astype(float).reindex(out.index).fillna(0.0)
+    u = use.astype(float).reindex(out.index).fillna(0.0)
+    change = d.shift(1).fillna(0.0) - u
+    is_gap = out.index.isin(gaps)
+    i = 0
+    while i < len(out):
+        if not is_gap[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(out) and is_gap[j + 1]:
+            j += 1
+        if i > 0:  # no real stock before the gap: nothing to walk from, left as is
+            walk = out.iloc[i - 1] + change.iloc[i:j + 1].cumsum()
+            if j + 1 < len(out):
+                miss = out.iloc[j + 1] - (walk.iloc[-1] + change.iloc[j + 1])
+                walk = walk + miss * np.arange(1, len(walk) + 1) / (len(walk) + 1)
+            out.iloc[i:j + 1] = walk.clip(lower=0.0).round().to_numpy()
+        i = j + 1
+    return out
+
+
 def _none_if_nan(v: object) -> int | None:
     """Counts as int for JSON; missing stays None (no row that day)."""
     if v is None or (isinstance(v, float) and np.isnan(v)):
@@ -448,10 +489,18 @@ def build(seed: int = RANDOM_SEED) -> dict[str, object]:
     desired = load_desired()
     typed = _read_typed_bookings()
     booked_by_type = typed[typed["status"] == "booket"].pivot_table(index="date", columns="blood_type", values="v", aggfunc="sum")
+    gaps = stock_gap_days(rec)
     types: dict[str, object] = {}
     for bt in BLOOD_TYPES:
         sub = rec[rec["blood_type"] == bt]
         stock_series = sub.set_index("date")["stock"].astype(float)
+        # recorded stock shown in the charts: reporting gaps (0 for every type) estimated from the
+        # used and donated units and flagged "~" [user, 2026-12-01]. The forecast and its backtest
+        # keep the raw series (they already skip the 0 days).
+        idx = sub.set_index("date")
+        filled = fill_stock_gaps(stock_series, idx["donations"], idx["usage"], gaps)
+        on_gap = sub["date"].isin(gaps).to_numpy()
+        sub = sub.assign(stock=filled.to_numpy(), stock_est=sub["stock_est"].to_numpy() | on_gap)
         # free + quarantined, for the "include quarantine" checkbox [TEAM, 2026-11-12]
         with_q_series = stock_series + sub.set_index("date")["quarantine"].astype(float).fillna(0)
         types[bt] = {

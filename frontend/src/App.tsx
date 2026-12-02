@@ -153,6 +153,17 @@ export function App({ data }: { data: DemoData }) {
     const [a, b] = windowFor("day", asOf);
     return [a < start ? start : a, b > end ? end : b];
   }, [asOf, start, end]);
+  /** the reset button says what it shows: the recorded weeks up to the data date, plus the forecast
+   *  (default: "Last 6 weeks") [user, 2026-11-30: "Latest weeks" did not say how many] */
+  const resetProps = useMemo(() => {
+    const weeks = Math.round(utcDay.count(defaultRange[0], utcDay.offset(asOf, 1)) / 7);
+    const ahead = Math.max(0, utcDay.count(utcDay.offset(asOf, 1), defaultRange[1]));
+    const f = utcFormat("%d %b");
+    return {
+      resetLabel: `Last ${weeks} weeks`,
+      resetTitle: `${f(defaultRange[0])} – ${f(asOf)} recorded, plus the ${ahead}-day forecast`,
+    };
+  }, [defaultRange, asOf]);
   /** two-knob slider: the visible time window */
   /** one time window for all pages: it stays when switching between them [TEAM, 2026-11-13] */
   const [range, setRange] = useState<TimeRange>(defaultRange);
@@ -306,6 +317,17 @@ export function App({ data }: { data: DemoData }) {
     a.chart === b.chart && (a.chart === "bookings" || a.bt === (b as { bt: BloodType }).bt);
   // a marked range belongs to the view it was made in
   useEffect(() => setMarked(null), [range, granularity, view, selection]);
+  // a click anywhere outside the marked range's box closes it, not only its × [user, 2026-12-01].
+  // A press on a chart clears it too; that chart then marks the new period / range on release.
+  useEffect(() => {
+    if (!marked) return;
+    const close = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest(".range-tip")) return;
+      setMarked(null);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [marked]);
   /** only the zoomed chart follows the selection; the others keep the page's time window */
   const zoomOf = (k: ChartKey) => (selection && sameChart(selection, k) ? selection : null);
   const panel = (k: ChartKey) => {
@@ -497,7 +519,7 @@ export function App({ data }: { data: DemoData }) {
             <>
               <div className="sticky-stack">
                 <YearSlider start={start} end={end} value={range}
-                  onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
+                  onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} {...resetProps} />
               </div>
               <ExploreView data={data} bookingHistory={bookingHist} inclQuarantine={inclQuarantine} types={shownTypes}
                 showTypical={showTypical} range={range} />
@@ -505,7 +527,7 @@ export function App({ data }: { data: DemoData }) {
           ) : (<>
           <div className="sticky-stack">
           <YearSlider start={start} end={end} value={range}
-            onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} />
+            onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} {...resetProps} />
           {/* Bookings: no stock legend (the bookings chart has its own) */}
           {view === "bookings" ? null : view === "compat" ? (
           <div className="legend card" style={{ padding: "8px 12px" }}>
