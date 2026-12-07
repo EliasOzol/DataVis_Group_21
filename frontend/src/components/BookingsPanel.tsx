@@ -9,8 +9,9 @@
  * "Booket" excludes them, so the whole bar = all bookings made for that day, split by what
  * happened to them (attended + each status); nothing is counted twice [TEAM, 2026-11-18].
  * Future [user, 2026-11-30; like used / donated in the Per blood type charts, was blurred]: its own
- * "Forecast" panel after a white gap, grey bars, not coloured and not blurred: darker grey = booked,
- * lighter grey on top = expected cancellations. A week / month around the data date is split at it.
+ * "Forecast" panel after a white gap, grey bars, not coloured and not blurred: darker grey = attended,
+ * lighter grey on top = cancelled (incl. rebooked and no-show), split as the last 8 weeks (fcParts,
+ * user 2026-12-07). A week / month around the data date is split at it.
  */
 import { max, scaleLinear, utcDay } from "d3";
 import { groupedBars, inRange, periodEnd, periodStart } from "../data";
@@ -35,6 +36,9 @@ interface Props extends ZoomProps {
   who: string;
   /** day after the last forecast booking day (for the days of a forecast period) */
   horizonEnd: Date;
+  /** Percentage: every bar is 100 % of that period's bookings, split by what happened to them
+   *  (the page's Numbers / Percentage choice, also used by the slot heatmaps) [user, 2026-12-07] */
+  percent?: boolean;
 }
 
 /** label and colour token per status (theme.css), bottom → top */
@@ -65,21 +69,58 @@ export function BookingsPanel(p: Props) {
   const recDays = (s: Date) => Math.max(1, utcDay.count(s, new Date(Math.min(periodEnd(s, p.granularity).getTime(), cutAt.getTime()))));
   const fcDays = (s: Date) => Math.max(1, utcDay.count(new Date(Math.max(s.getTime(), cutAt.getTime())),
     new Date(Math.min(periodEnd(s, p.granularity).getTime(), p.horizonEnd.getTime()))));
-  const kRec = (_s: Date) => 1;
-  const kFc = (_s: Date) => 1;
-  const yMax = max([...hist.map((d) => stackTotal(d) * kRec(d.start)), ...demo.map((b) => (2 * b.booked - b.expected) * kFc(b.start))]) ?? 1;
+  /**
+   * Forecast split [user, 2026-12-07: the forecast bars were wrong]. The demo's `booked` is the usual number
+   * of donors who ATTEND (median "booket" per weekday), but its cancellation share was the median of
+   * Aflyst + Sent aflyst + Udeblevet only: no rebooked, and one number for every day. So every forecast bar
+   * had the same split, 78 % attended, while the recorded bars right before it are ~67 %.
+   * Now: attended (forecast) = `booked`; cancelled (forecast) on top = what the recorded bars of the last
+   * 8 weeks say is not attended (rebooked + cancelled + cancelled late + no-show), per weekday at Day.
+   * So the forecast bar has the same two meanings as the recorded bar: attended below, the rest on top.
+   */
+  const recentFrom = utcDay.offset(p.asOf, -56);
+  const recent = p.history.filter((h) => h.start >= recentFrom && h.start <= p.asOf);
+  const notAttended = (list: BookingHistoryPeriod[]) => {
+    let att = 0;
+    let tot = 0;
+    for (const h of list) { att += h.booked; tot += stackTotal(h); }
+    return tot > 0 ? 1 - att / tot : null;
+  };
+  const shareAll = notAttended(recent);
+  const shareWd = [0, 1, 2, 3, 4, 5, 6].map((wd) => notAttended(recent.filter((h) => h.start.getUTCDay() === wd)));
+  const cancelShare = (b: BookingPeriod) =>
+    Math.min(0.95, Math.max(0, (p.granularity === "day" ? shareWd[b.start.getUTCDay()] : null) ?? shareAll ?? 0));
+  /** attended and cancelled parts of a forecast bar */
+  const fcParts = (b: BookingPeriod) => {
+    const s = cancelShare(b);
+    return { att: b.booked, can: Math.round((b.booked * s) / (1 - s)) };
+  };
+  const fcTotal = (b: BookingPeriod) => { const f = fcParts(b); return f.att + f.can; };
+  /** scale per bar: 1 for Numbers, 100 ÷ the bar's total for Percentage */
+  const pc = !!p.percent;
+  const kRec = (d: BookingHistoryPeriod) => (pc ? (stackTotal(d) > 0 ? 100 / stackTotal(d) : 0) : 1);
+  const kFc = (b: BookingPeriod) => (pc ? (fcTotal(b) > 0 ? 100 / fcTotal(b) : 0) : 1);
+  const yMax = pc ? 100 : max([...hist.map((d) => stackTotal(d)), ...demo.map((b) => fcTotal(b))]) ?? 1;
+  /** "312" or "312 · 62 %" (the share of that bar) */
+  const share = (v: number, total: number) => (pc && total > 0 ? `${v} · ${Math.round((100 * v) / total)} %` : `${v}`);
   const hk = p.hovered?.getTime();
   const hh = hk === undefined ? undefined : hist.find((b) => b.start.getTime() === hk);
   const hd = hk === undefined ? undefined : demo.find((b) => b.start.getTime() === hk);
 
   let readout = "";
-  if (hh) {
-    readout = `Attended ${hh.booked} · ` + SHOWN_STATUSES.map((st) => `${STATUS[st].label} ${hh.byStatus[st]}`).join(" · ")
-      + (hh.estimated ? " ~" : "");
+  if (hh && pc) {
+    const tot = stackTotal(hh) || 1;
+    const pr = (v: number) => `${Math.round((100 * v) / tot)} %`;
+    readout = `attended ${pr(hh.booked)} · ` + SHOWN_STATUSES.map((st) => `${STATUS[st].label} ${pr(hh.byStatus[st])}`).join(" · ");
+  } else if (hh) {
+    readout = `attended ${hh.booked} · ` + SHOWN_STATUSES.map((st) => `${STATUS[st].label} ${hh.byStatus[st]}`).join(" · ");
   } else if (hd) {
-    readout = `Forecast: booked ${hd.booked} · cancelled ${Math.round(hd.booked - hd.hi)}–${Math.round(hd.booked - hd.lo)}`;
+    const f = fcParts(hd);
+    readout = pc
+      ? `Forecast: attended ${Math.round((100 * f.att) / (fcTotal(hd) || 1))} % · cancelled ${Math.round((100 * f.can) / (fcTotal(hd) || 1))} %`
+      : `Forecast: attended ${f.att} · cancelled ${f.can}`;
   } else if (p.hovered && p.hovered <= p.asOf) {
-    readout = "Attended 0";
+    readout = "attended 0";
   }
 
   const tooltip = (d: Date) => {
@@ -90,18 +131,23 @@ export function BookingsPanel(p: Props) {
       <dl>
         {[...SHOWN_STATUSES].reverse().map((st) => (
           <span key={st} style={{ display: "contents" }}>
-            <dt><Swatch c={STATUS[st].color} />{STATUS[st].label}</dt><dd>{h.byStatus[st]}</dd>
+            <dt><Swatch c={STATUS[st].color} />{STATUS[st].label}</dt><dd>{share(h.byStatus[st], stackTotal(h))}</dd>
           </span>
         ))}
-        <dt><Swatch c="var(--booked)" />attended</dt><dd>{h.booked}{h.estimated ? " ~" : ""}</dd>
+        <dt><Swatch c="var(--booked)" />attended</dt><dd>{share(h.booked, stackTotal(h))}</dd>
+        {pc && <><dt className="muted">All bookings</dt><dd className="muted">{stackTotal(h)}</dd></>}
       </dl>
     );
-    if (f) return (
-      <dl>
-        <dt><i>booked (forecast)</i></dt><dd><i>{f.booked}</i></dd>
-        <dt><i>cancelled (forecast)</i></dt><dd><i>{Math.round(f.booked - f.hi)}–{Math.round(f.booked - f.lo)}</i></dd>
-      </dl>
-    );
+    if (f) {
+      const fp = fcParts(f);
+      return (
+        <dl>
+          <dt><i><Swatch c="var(--fc-2)" />cancelled (forecast)</i></dt><dd><i>{share(fp.can, fcTotal(f))}</i></dd>
+          <dt><i><Swatch c="var(--fc)" />attended (forecast)</i></dt><dd><i>{share(fp.att, fcTotal(f))}</i></dd>
+          <dt className="muted"><i>cancelled share</i></dt><dd className="muted"><i>as the last 8 weeks{p.granularity === "day" ? ", same weekday" : ""}</i></dd>
+        </dl>
+      );
+    }
     // no rows that day: in the past that means no bookings (SPEC 3.1, assumption) [TEAM, 2026-11-13]
     if (d <= p.asOf) return <dl><dt><Swatch c="var(--booked)" />attended</dt><dd>0</dd></dl>;
     return <dl><dt><i>No forecast bookings</i></dt><dd></dd></dl>;
@@ -123,11 +169,11 @@ export function BookingsPanel(p: Props) {
               <dt><Swatch c={STATUS[st].color} />{STATUS[st].label}</dt><dd>{tot((x) => x.byStatus[st])}</dd>
             </span>
           ))}
-          <dt><Swatch c="var(--booked)" />attended</dt><dd>{tot((x) => x.booked)}{inR.some((x) => x.estimated) ? " ~" : ""}</dd>
+          <dt><Swatch c="var(--booked)" />attended</dt><dd>{tot((x) => x.booked)}</dd>
         </>}
         {fR.length > 0 && <>
-          <dt><i>booked (forecast)</i></dt><dd><i>{ftot((x) => x.booked)}</i></dd>
-          <dt><i>cancelled (forecast)</i></dt><dd><i>{Math.round(ftot((x) => x.booked - x.hi))}–{Math.round(ftot((x) => x.booked - x.lo))}</i></dd>
+          <dt><i>attended (forecast)</i></dt><dd><i>{ftot((x) => fcParts(x).att)}</i></dd>
+          <dt><i>cancelled (forecast)</i></dt><dd><i>{ftot((x) => fcParts(x).can)}</i></dd>
         </>}
       </dl>
     );
@@ -139,12 +185,13 @@ export function BookingsPanel(p: Props) {
         <h2>Bookings · {p.who}</h2>
         <span className="readout">{readout}</span>
       </div>
-      <div className="legend">
+      {/* room above and below the legend, so it is not squeezed against the title and the chart [user, 2026-12-07] */}
+      <div className="legend bookings-legend">
         <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--booked)" /></svg>attended</span>
         {SHOWN_STATUSES.map((st) => (
           <span key={st} className="key" title={st}><svg width="12" height="12"><rect width="12" height="12" rx="2" fill={STATUS[st].color} /></svg>{STATUS[st].label}</span>
         ))}
-        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc)" /></svg>booked (forecast)</span>
+        <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc)" /></svg>attended (forecast)</span>
         <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc-2)" /></svg>cancelled (forecast)</span>
       </div>
       <ZoomBar zoomLabel={p.zoomLabel} onZoomOut={p.onZoomOut} />
@@ -152,12 +199,14 @@ export function BookingsPanel(p: Props) {
         hovered={p.hovered} brush={p.brush} onHover={p.onHover} onBrush={p.onBrush}
         onClickPeriod={p.onClickPeriod} onBack={p.onBack} tooltip={tooltip} rangeTip={rangeTip}
         onZoomMarked={p.onZoomMarked} onClearMarked={p.onClearMarked}
-        height={216} padBottom={10} gap={GAP}
+        height={216} padBottom={10} gap={GAP} hoverSpan={[PLOT_TOP, 216 - MARGIN.top - MARGIN.bottom - 10]}
         label={`Bookings: attended, with rebooked, cancelled, cancelled late and no-show on top, ${p.who}`}>
         {(x, h, cut) => {
           // right edge of the plot (the last range value: with a gap the scale has four)
           const x1 = x.range().at(-1) ?? 0;
-          const y = scaleLinear().domain([0, yMax * 1.05]).range([h, PLOT_TOP]).nice();
+          // Percentage: a fixed 0–100 % axis
+          const y = pc ? scaleLinear().domain([0, 100]).range([h, PLOT_TOP])
+            : scaleLinear().domain([0, yMax * 1.05]).range([h, PLOT_TOP]).nice();
           /** x span of a period's recorded part (ends at the gap) and of its forecast part (starts after it) */
           const recSpan = (st: Date): [number, number] => {
             const b = x(periodEnd(st, p.granularity));
@@ -186,15 +235,15 @@ export function BookingsPanel(p: Props) {
                   <rect x={pSplit[1]} y={pTop} width={pR - pSplit[1]} height={pBot - pTop} rx={8} fill="var(--panel)" />
                 </>
               ) : <rect x={pL} y={pTop} width={pR - pL} height={pBot - pTop} rx={8} fill="var(--panel)" />}
-              <text x={pL + 12} y={12} style={titleStyle}>Bookings{cut ? " · recorded" : ""}</text>
+              <text x={pL + 12} y={12} style={titleStyle}>Bookings</text>{/* no "· recorded" [user, 2026-12-07] */}
               {cut && x1 - cut[1] > 50 && <text x={cut[1] + 8} y={12} style={{ ...titleStyle, fill: "var(--muted)" }}>Forecast</text>}
-              <YAxis y={y} width={x1} label="Bookings" />
+              <YAxis y={y} width={x1} label={pc ? "% of bookings" : "Bookings"} />
               {/* white gap between the two panels, over the gridlines */}
               {pSplit && <rect x={pSplit[0]} width={pSplit[1] - pSplit[0]} y={pTop - 1} height={pBot - pTop + 2} fill="var(--surface)" />}
               {hist.map((d) => {
                 const [b] = groupedBars(...recSpan(d.start), 1);
                 if (!b) return null;
-                const k = kRec(d.start);
+                const k = kRec(d);
                 let base = d.booked * k;
                 return (
                   <g key={d.start.getTime()}>
@@ -212,14 +261,15 @@ export function BookingsPanel(p: Props) {
                   </g>
                 );
               })}
-              {/* forecast bookings: grey, not blurred [user, 2026-11-30]; darker = booked, lighter on top =
-                  expected cancellations (booked − expected attendance) */}
+              {/* forecast bookings: grey, not blurred [user, 2026-11-30]; darker = attended, lighter on top =
+                  cancelled, split as in the recorded bars of the last 8 weeks (fcParts) [user, 2026-12-07] */}
               {demo.filter((d) => periodEnd(d.start, p.granularity) > cutAt).map((d) => {
                 const [b] = groupedBars(...fcSpan(d.start), 1);
                 if (!b) return null;
-                const k = kFc(d.start);
-                const bk = d.booked * k;
-                const cancel = Math.max(0, d.booked - d.expected) * k;
+                const k = kFc(d);
+                const fp = fcParts(d);
+                const bk = fp.att * k;
+                const cancel = fp.can * k;
                 return (
                   <g key={d.start.getTime()}>
                     <rect x={b.x} width={b.w} y={y(bk)} height={h - y(bk)} fill="var(--fc)" />

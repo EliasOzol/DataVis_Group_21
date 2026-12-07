@@ -201,7 +201,16 @@ export function sharedSplit(stock: Record<BloodType, number>, desired: Record<Bl
   return out;
 }
 
-export type CompatMode = "split" | "full";
+/** "own": no compatibility at all, each group only its own stock (a test view: the same values as
+ *  Per blood type) [user, 2026-12-07] */
+export type CompatMode = "split" | "full" | "own";
+
+/** Mode "own": every group keeps its own type's stock, nothing is shared. */
+function ownOnly(stock: Record<BloodType, number>): Allocation {
+  const out = emptyAllocation();
+  for (const bt of BLOOD_TYPES) out[bt][bt] = Math.max(0, stock[bt]);
+  return out;
+}
 
 export interface AllocatedPeriod {
   start: Date;
@@ -244,7 +253,7 @@ export function allocatePeriods(
     if (!BLOOD_TYPES.every((bt) => stock[bt] !== undefined)) continue;
     // left-out types give no stock
     const s = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, inc(bt) ? stock[bt]! : 0])) as Record<BloodType, number>;
-    const alloc = mode === "split" ? sharedSplit(s, desiredIn) : fullCoverage(s);
+    const alloc = mode === "split" ? sharedSplit(s, desiredIn) : mode === "own" ? ownOnly(s) : fullCoverage(s);
     // and do not appear as layers at all (not even as a zero layer)
     for (const r of BLOOD_TYPES) for (const d of BLOOD_TYPES) if (!inc(d)) delete alloc[r][d];
     out.push({ start: new Date(k), alloc, estimated: est });

@@ -22,8 +22,8 @@ export function DataTable(p: Props) {
     const a = p.agg[bt];
     const rec = a.recorded.filter((r) => inRange(r.start, p.range)).map((r) => ({
       key: `${bt}-r-${r.start.getTime()}`, start: r.start, bt, fc: false,
-      stock: r.stock === null ? "–" : `${r.stock}${r.stockEst ? " ~" : ""}`,
-      usage: `${r.usage}${r.usageEst ? " ~" : ""}`, don: `${r.donations}${r.donationsEst ? " ~" : ""}`,
+      stock: r.stock === null ? "–" : `${r.stock}`,
+      usage: `${r.usage}`, don: `${r.donations}`,
       desired: a.desired,
     }));
     const fc = a.forecast.filter((r) => inRange(r.start, p.range)).map((r) => ({
@@ -37,7 +37,7 @@ export function DataTable(p: Props) {
   const bk = [
     ...p.history.filter((b) => inRange(b.start, p.range)).map((b) => ({
       key: `h-${b.start.getTime()}`, start: b.start, demo: false, booked: String(b.booked),
-      cancelled: `${b.cancelled}${b.estimated ? " ~" : ""}`,
+      cancelled: `${b.cancelled}`,
     })),
     ...p.bookings.filter((b) => inRange(b.start, p.range)).map((b) => ({
       key: `d-${b.start.getTime()}`, start: b.start, demo: true, booked: String(b.booked),

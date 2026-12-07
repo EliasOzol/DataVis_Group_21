@@ -56,7 +56,7 @@ export function FutureNeed({ need }: { need: Need }) {
           const frac = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
           const near = (v: number) => Math.abs(frac * box.width - (v / m) * box.width) <= SNAP_PX;
           // near a mark: name it with its exact value; elsewhere: the value at the pointer
-          const text = near(t.projected) ? `on ${DAY(to)}: ~${t.projected} (${t.lo}–${t.hi}) · ${pct(t.projected)}`
+          const text = near(t.projected) ? `on ${DAY(to)}: ${t.projected} (${t.lo}–${t.hi}) · ${pct(t.projected)}`
             : near(t.desired) ? `desired: ${t.desired}`
             : `${Math.round(frac * m)} units · ${pct(frac * m)}`;
           setHover({ bt, frac, x: e.clientX, y: e.clientY, text });

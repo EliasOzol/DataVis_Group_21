@@ -19,7 +19,9 @@ const ZOOM_LABEL_W = { day: 76, week: 64, month: 60 };
 const EDGE_FMT = utcFormat("%d %b %Y");
 const TIP_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
 
-export const MARGIN ={ top: 8, right: 64, bottom: 20, left: 44 };
+// left: room for 3-digit ticks AND the vertical axis title beside them, with a clear gap
+// (was 44: they overlapped; 60 was still tight for "% of bookings") [user, 2026-12-07]
+export const MARGIN ={ top: 8, right: 48, bottom: 20, left: 82 }; // left 82: room between the axis title and the panel edge [user, 2026-12-07; was 70]; right 48: the space after the forecast = the space before the "1,000" tick label [user, 2026-12-07; was 64]
 
 interface Props {
   width: number;
@@ -47,6 +49,8 @@ interface Props {
   padBottom?: number;
   /** y pieces of the recorded | forecast divider (a split chart breaks it in the gap); default: full height */
   nowSegments?: [number, number][];
+  /** top and bottom (plot coordinates) of the hover highlight; default = the whole inner height */
+  hoverSpan?: [number, number];
   /** px of empty space between the recorded part and the forecast part (at the end of the data date),
    *  so they read as two parts [user, 2026-11-30]; the divider line is then left out */
   gap?: number;
@@ -79,7 +83,8 @@ export function TimePanel(p: Props) {
   /** range while dragging; handed to onBrush only on release (the chart may zoom then) */
   const [dragRange, setDragRange] = useState<TimeRange | null>(null);
   /** pointer position inside the plot, for the pop-up */
-  const [pointer, setPointer] = useState<{ x: number; y: number; d: Date } | null>(null);
+  /** low = too little room under the pointer in the window: the pop-up opens upwards [user, 2026-12-07] */
+  const [pointer, setPointer] = useState<{ x: number; y: number; d: Date; low: boolean } | null>(null);
   const shownBrush = dragRange ?? p.brush;
   const zoomed = p.onBack !== undefined;
 
@@ -143,9 +148,11 @@ export function TimePanel(p: Props) {
             <rect x={xStart(shownBrush[0])} width={Math.max(0, x(shownBrush[1]) - xStart(shownBrush[0]))} y={0} height={innerH}
               fill="var(--brush)" stroke="var(--donations)" strokeOpacity={0.5} />
           )}
-          {hx0 !== null && hx1 !== null && (
-            <rect x={hx0} width={Math.max(1, hx1 - hx0)} y={0} height={innerH} fill="var(--hover)" />
-          )}
+          {/* hovered period; `hoverSpan` keeps it to the plot area (not up into the panel titles) [user, 2026-12-07] */}
+          {hx0 !== null && hx1 !== null && (() => {
+            const [a, b] = p.hoverSpan ?? [0, innerH];
+            return <rect x={hx0} width={Math.max(1, hx1 - hx0)} y={a} height={Math.max(0, b - a)} fill="var(--hover)" />;
+          })()}
           {/* recorded | forecast divider */}
           {!p.gap && nowX >= 0 && nowX <= innerW && (p.nowSegments ?? [[0, innerH]]).map(([a, b]) => (
             <line key={a} x1={nowX} x2={nowX} y1={a} y2={b} stroke="var(--axis)" />
@@ -158,7 +165,7 @@ export function TimePanel(p: Props) {
             onPointerMove={(e) => {
               const d = toPeriod(e.clientX, e.currentTarget);
               const box = e.currentTarget.getBoundingClientRect();
-              setPointer({ x: e.clientX - box.left, y: e.clientY - box.top, d });
+              setPointer({ x: e.clientX - box.left, y: e.clientY - box.top, d, low: e.clientY + 220 > globalThis.innerHeight });
               p.onHover(d);
               if (dragFrom && dragFrom.getTime() !== d.getTime()) {
                 const [a, b] = dragFrom <= d ? [dragFrom, d] : [d, dragFrom];
@@ -195,7 +202,8 @@ export function TimePanel(p: Props) {
         return (
           <div className="tip range-tip" style={style}>
             <div className="tip-h range-tip-h">
-              <span>{EDGE_FMT(shownBrush[0])} – {EDGE_FMT(utcDay.offset(shownBrush[1], -1))}</span>
+              {/* arrow between the dates [user, 2026-12-07; was a dash] */}
+              <span>{EDGE_FMT(shownBrush[0])} → {EDGE_FMT(utcDay.offset(shownBrush[1], -1))}</span>
               {!dragRange && p.onClearMarked && (
                 <button className="tip-close" onClick={p.onClearMarked} title="Clear the marked range" aria-label="Clear the marked range">×</button>
               )}
@@ -208,10 +216,12 @@ export function TimePanel(p: Props) {
         );
       })()}
       {pointer && tipBody && (
+        // near the bottom of the window the pop-up opens upwards, so it never makes the page longer
+        // [user, 2026-12-07: at the bottom of Bookings it added scroll space]
         <div className="tip" style={{
           left: flip ? tipLeft - 14 : tipLeft + 14,
-          top: Math.max(0, MARGIN.top + pointer.y - 12),
-          transform: flip ? "translateX(-100%)" : undefined,
+          top: pointer.low ? MARGIN.top + pointer.y + 12 : Math.max(0, MARGIN.top + pointer.y - 12),
+          transform: [flip ? "translateX(-100%)" : "", pointer.low ? "translateY(-100%)" : ""].join(" ").trim() || undefined,
         }}>
           <div className="tip-h">{TIP_FMT[p.granularity](pointer.d)}</div>
           {tipBody}

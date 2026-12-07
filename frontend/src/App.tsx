@@ -8,24 +8,28 @@ import { YearSlider } from "./components/YearSlider";
 import { BookingsPanel } from "./components/BookingsPanel";
 import { RadarOverview } from "./components/RadarOverview";
 import { SlotHeatmap } from "./components/SlotHeatmap";
-import { TypeRow } from "./components/TypeRow";
+import { COMPARE_LABEL, MAX_YEARS_BACK, TypeRow, yearBackLabel, yearsBackOpacity, type CompareMode } from "./components/TypeRow";
 import { CompatibilityRow } from "./components/CompatibilityRow";
 import type { Selection } from "./components/SelectionNumbers";
 import { ExploreView } from "./components/ExploreView";
+import { FrontPage } from "./components/FrontPage";
 import { allocatePeriods, btColor, compatRadarValues, forecastPeriods, TEXTURED, type CompatMode } from "./compatibility";
 import type { BloodType, DemoData, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "./types";
 import { BLOOD_TYPES } from "./types";
 
-function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
-  const ref = useRef<T>(null);
+/** width of an element, measured whenever it is mounted [user, 2026-12-07: a callback ref, since the page
+ *  now opens on Front, where <main> is not rendered; the old mount-only effect never measured it, so
+ *  the charts stayed at the 800 px fallback and looked squeezed] */
+function useWidth<T extends HTMLElement>(): [(el: T | null) => void, number] {
+  const [el, setEl] = useState<T | null>(null);
   const [w, setW] = useState(800);
   useEffect(() => {
-    if (!ref.current) return;
+    if (!el) return;
     const ro = new ResizeObserver(([e]) => e && setW(Math.floor(e.contentRect.width)));
-    ro.observe(ref.current);
+    ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  return [ref, w];
+  }, [el]);
+  return [setEl, w];
 }
 
 /** order everywhere, incl. the radar and the compatibility layers [TEAM, 2026-11-16] */
@@ -38,6 +42,8 @@ const VIEW_QUESTION: Record<"type" | "compat" | "bookings" | "explore", (days: n
   bookings: () => "How many donors book, cancel or don't show up, and which time slots are full or left empty?",
   explore: () => "Do stock, usage and donations follow a pattern that repeats each week, month or season?",
 };
+
+const COMPAT_LABEL: Record<CompatMode, string> = { split: "Spread evenly", full: "All compatible added", own: "Own type only" };
 
 const GRAN_RANK: Record<Granularity, number> = { day: 0, week: 1, month: 2 };
 const PERIOD_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
@@ -60,7 +66,8 @@ export function App({ data }: { data: DemoData }) {
   const [inclQuarantine, setInclQuarantine] = useState(false);
   /** per blood type (weather reports) or compatibility (SPEC 4.5, own branch) */
   /** "bookings": own view for bookings [TEAM, 2026-11-23]; Explore stays but is not shown to the client */
-  const [view, setView] = useState<"type" | "compat" | "bookings" | "explore">("type");
+  /** "front": the front page, the view the report opens on [user, 2026-12-07; was "type"] */
+  const [view, setView] = useState<"front" | "type" | "compat" | "bookings" | "explore">("front");
   /** Explore view (4.6.3 / 4.6.4): the Period buttons pick the circle (Day = weekdays,
    *  Week = 52 weeks, Month = 12 months); the Season button switches to the four seasons [TEAM, 2026-11-13] */
   /** Explore opens with the typical overlay on, for now [TEAM, 2026-11-16, 4.6.23] */
@@ -70,6 +77,14 @@ export function App({ data }: { data: DemoData }) {
     setSelected((s) => (s.size === 1 && s.has(bt) ? new Set(BLOOD_TYPES) : new Set([bt])));
   /** starts on "All compatible added": less confusing as a first view [TEAM, 2026-11-13] */
   const [compatMode, setCompatMode] = useState<CompatMode>("full");
+  /** Per blood type: Compare overlay, starts on None (the normal view) [user, 2026-12-07] */
+  const [compare, setCompare] = useState<CompareMode>("none");
+  /** Bookings: Numbers or Percentage for the bookings bars AND the slot heatmaps, starts on Percentage
+   *  [user, 2026-12-07; was a switch on the slot heatmap card] */
+  const [bookMode, setBookMode] = useState<"numbers" | "percent">("percent");
+  /** Bookings, Percentage: a slot cell resting on fewer places than this is shown black with "n=X"
+   *  instead of a % [user, 2026-12-07, from slot-heatmap-threshold.html] */
+  const [slotThreshold, setSlotThreshold] = useState(0); // starts on 0 = every cell shown [user, 2026-12-07]
 
   const agg = useMemo(() => {
     const out = {} as Record<BloodType, ReturnType<typeof build>>;
@@ -101,6 +116,18 @@ export function App({ data }: { data: DemoData }) {
     }
     return out;
   }, [data, inclQuarantine]);
+  /** front page [user, 2026-12-07]: the latest recorded stock per type (up to the data date) and that day */
+  const front = useMemo(() => {
+    const cap = asOf.getTime();
+    let last = 0;
+    const rows = BLOOD_TYPES.map((bt) => {
+      let p: { t: number; v: number } | null = null;
+      for (const d of dailyStock[bt]) if (d.t <= cap && (!p || d.t > p.t)) p = d;
+      if (p && p.t > last) last = p.t;
+      return { bloodType: bt, stock: p?.v ?? null, desired: data.types[bt].desired };
+    });
+    return { rows, date: new Date(last || cap) };
+  }, [dailyStock, asOf, data]);
   /** average stock of the recorded days inside the shown time window (the chart's zoom if zoomed);
    *  forecast days are not included [TEAM, 2026-11-13: follows the window, replaces "all recorded data"] */
   const averageIn = (bt: BloodType, r: TimeRange): number | null => {
@@ -208,6 +235,30 @@ export function App({ data }: { data: DemoData }) {
       Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, aggDay[bt].forecast])) as Record<BloodType, ForecastPeriod[]>,
       desiredMap, compatMode, selection.range, selected);
   }, [view, selection, granularity, aggDay, desiredMap, compatMode, selected]);
+  /** usual range in the compatibility overview [user, 2026-12-07]: like the per-type band (p25–p75 of
+   *  the days in the 12 months up to the data date), but of the stock each group gets in the chosen
+   *  mode, so the band matches the points. Day level, whatever the Period. */
+  /** "usually below" there too, for consistency over the views [user, 2026-12-07]: same 90 % rule as
+   *  Per blood type, on the same days and values as the compatibility usual range. */
+  const compatYear = useMemo(() => {
+    if (view !== "compat") return undefined;
+    const dayMap = Object.fromEntries(BLOOD_TYPES.map((bt) => [bt, aggDay[bt].recorded])) as Record<BloodType, TypePeriod[]>;
+    const year = allocatePeriods(dayMap, desiredMap, compatMode, [utcDay.offset(asOf, -364), utcDay.offset(asOf, 1)], selected);
+    const range: Partial<Record<BloodType, [number, number]>> = {};
+    const below = new Set<BloodType>();
+    for (const bt of BLOOD_TYPES) {
+      // a group left out of "spread evenly" / "own type only" gets nothing: no band, like its "no data" point
+      if (compatMode !== "full" && !selected.has(bt)) continue;
+      const vals = year.map((p) => Object.values(p.alloc[bt]).reduce((s, v) => s + (v ?? 0), 0))
+        .filter((v) => v > 0).sort((a, b) => a - b);
+      const lo = quantile(vals, 0.25);
+      const hi = quantile(vals, 0.75);
+      const desired = desiredMap[bt];
+      if (lo !== undefined && hi !== undefined && desired > 0) range[bt] = [(100 * lo) / desired, (100 * hi) / desired];
+      if (vals.length > 0 && vals.filter((v) => v < desired).length / vals.length >= 0.9) below.add(bt);
+    }
+    return { range, below };
+  }, [view, aggDay, desiredMap, compatMode, asOf, selected]);
   const compatZoom = useMemo(() => {
     // linked zoom: also when the range was selected on the bookings chart
     if (view !== "compat" || !selection || selection.granularity === granularity) return null;
@@ -230,6 +281,16 @@ export function App({ data }: { data: DemoData }) {
     setJumpTo(bt);
   };
   const [mainRef, mainW] = useWidth<HTMLDivElement>();
+  // Sticky time line height -> CSS var, so the Bookings threshold can stick right under it [user, 2026-12-07].
+  // A state-held element (callback ref): the sticky stack mounts and unmounts with the views.
+  const [stackEl, setStackEl] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!stackEl) return;
+    const ro = new ResizeObserver(() =>
+      document.documentElement.style.setProperty("--stack-h", `${stackEl.offsetHeight}px`));
+    ro.observe(stackEl);
+    return () => ro.disconnect();
+  }, [stackEl]);
   // Header height -> CSS var, so the sticky legend sits right under the sticky header.
   const headerRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -253,7 +314,10 @@ export function App({ data }: { data: DemoData }) {
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
   }, []);
 
-  const hovered = hoveredFor(granularity);
+  const hoveredAny = hoveredFor(granularity);
+  /** the overview only follows a hovered RECORDED period; hovering the forecast shows the latest data
+   *  [user, 2026-12-07: a forecast period gave "no data" boxes and a broken shape] */
+  const hovered = hoveredAny && hoveredAny <= asOf ? hoveredAny : null;
   const radarAt = hovered ?? focus;
   // In the compatibility view the radar follows the chosen mode (shared split / everything compatible).
   const radar = view === "compat"
@@ -261,8 +325,9 @@ export function App({ data }: { data: DemoData }) {
     : radarValues(agg, data, radarAt, hovered === null);
   const radarProps = view === "compat"
     ? {
-        title: "Overview: stock that could cover each group, % of desired",
-        basis: compatMode === "split" ? "shared split (each unit once)" : "everything compatible (double counted)",
+        // short title and subtitle [user, 2026-12-07: too much text]; the mode is in the dropdown
+        title: "Overview: Compatible stock, % of desired", // capital after the colon [user, 2026-12-07]
+        basis: "",
         // all compatible added reaches ~4000 %: above 300 % = more than enough, chevrons » past the edge
         // of the chart, actual % in the label (D2, docs/sketches/compat-radar-intervals.html) [user, 2026-11-30]
         trailFrom: compatMode === "full" ? 300 : undefined,
@@ -281,21 +346,27 @@ export function App({ data }: { data: DemoData }) {
     const day = new Date(last);
     return `${PERIOD_FMT.day(day)}${day.getTime() === asOf.getTime() ? " (latest data)" : ""}`;
   }, [hovered, focus, granularity, asOf, dailyStock]);
-  const toggle = (bt: BloodType) =>
-    setSelected((s) => { const n = new Set(s); if (n.has(bt)) n.delete(bt); else n.add(bt); return n; });
-  /** blood types a hovered quick button (Rh−, Rh+, All, Reset view) would select: shown on the
-   *  type buttons before clicking [TEAM, 2026-11-16] */
-  const [preview, setPreview] = useState<ReadonlySet<BloodType> | null>(null);
-  const rhSet = (sign: "+" | "-" | "all") => new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign)));
-  const previewOn = (s: ReadonlySet<BloodType>) => ({
-    onMouseEnter: () => setPreview(s), onMouseLeave: () => setPreview(null),
-    onFocus: () => setPreview(s), onBlur: () => setPreview(null),
-  });
-  const allOn = selected.size === BLOOD_TYPES.length;
-  const setRh = (sign: "+" | "-" | "all") =>
-    setSelected(new Set(BLOOD_TYPES.filter((bt) => sign === "all" || bt.endsWith(sign))));
-  /** Reset view: blood types back to all; the time window, period and other settings stay [TEAM, 2026-11-13] */
-  const reset = () => setSelected(defaultSel);
+  /** Reset view: the page you are on back to how it starts; it stays on that page [user, 2026-12-07; first
+   *  blood types only (TEAM 2026-11-13), then it also jumped to Per blood type]. Resets what the page shows:
+   *  Day, the default time window, all types, no zoom or marked range, quarantine off, scrolled to the top,
+   *  and only THIS page's own dropdown (Compare / Compatible stock / Show / Show typical). */
+  const reset = () => {
+    setGranularity("day");
+    setRange(defaultRange);
+    monthWiden.current = null;
+    setSelected(defaultSel);
+    setSelection(null);
+    setMarked(null);
+    setHover(null);
+    setInclQuarantine(false);
+    if (view === "compat") setCompatMode("full");
+    if (view === "type") setCompare("none");
+    if (view === "bookings") { setBookMode("percent"); setSlotThreshold(0); }
+    if (view === "explore") setShowTypical(true);
+    setJumpTo(null);
+    setFlash(null);
+    globalThis.scrollTo({ top: 0, behavior: "smooth" }); // `window` is the time window in this component
+  };
 
   // rows and table follow the menu order: Rh− first (TEAM, 2026-11-13)
   const shownTypes = MENU_ORDER.filter((bt) => selected.has(bt));
@@ -380,38 +451,25 @@ export function App({ data }: { data: DemoData }) {
       </svg>
 
       <header className="bar" ref={headerRef}>
-        {/* Three columns, the same on every page so nothing jumps when switching [TEAM, 2026-11-13]:
-            left = title, blood types (one line), then Reset view and the page's own buttons;
-            right = data date over View over Period [TEAM, 2026-11-16]. */}
+        {/* Title on top; under it ONE line of controls [user, 2026-12-07; was two columns of stacked rows,
+            TEAM 2026-11-16]: left = View, Reset view (+ the page's own buttons); right = Quarantine, Period. The "Data up to" date was removed [user, 2026-12-07]. */}
+        {/* the title goes to the front page [user, 2026-12-07] */}
+        <h1><button onClick={() => { setView("front"); setSelection(null); }} title="Go to Today's numbers">Blood stock report</button></h1>
         <div className="hcol hleft">
-          <h1>Blood stock report</h1>
-          {/* Blood types as a button row on the left, under the title, instead of a dropdown;
-              quarantine is its own control beside it [TEAM, 2026-11-16, 4.6.19 / 4.6.20; on the left, not in the centre: TEAM, 2026-11-16] */}
           <div className="group">
-            <span className="label">Types</span>
-            <div className="seg types-seg">
-              {MENU_ORDER.map((bt) => (
-                <button key={bt} aria-pressed={selected.has(bt)} onClick={() => toggle(bt)}
-                  className={preview ? (preview.has(bt) ? "preview-on" : "preview-off") : undefined}
-                  title={`${selected.has(bt) ? "Hide" : "Show"} ${bt}`}>
-                  <svg width="9" height="9" aria-hidden="true"><rect width="9" height="9" rx="2" fill={btColor(bt)} /></svg>{bt}
-                </button>
-              ))}
+            <span className="label">View:</span>{/* colon [user, 2026-12-07] */}
+            {/* Front always first, as its own button with a gap like Compare's [user, 2026-12-07] */}
+            <div className="seg">
+              <button aria-pressed={view === "front"} onClick={() => { setView("front"); setSelection(null); }}>Today's numbers</button>{/* was "Front" [user, 2026-12-07] */}
             </div>
             <div className="seg">
-              <button onClick={() => setRh("-")} {...previewOn(rhSet("-"))}>Rh−</button>
-              <button onClick={() => setRh("+")} {...previewOn(rhSet("+"))}>Rh+</button>
-              {/* All when all are selected = clear all (toggle, TEAM 2026-11-17) */}
-              <button onClick={() => (allOn ? setSelected(new Set()) : setRh("all"))}
-                {...previewOn(allOn ? new Set<BloodType>() : rhSet("all"))}
-                title={allOn ? "Remove all blood types" : "Show all blood types"}>All</button>
+              <button aria-pressed={view === "type"} onClick={() => { setView("type"); setSelection(null); }}>Per blood type</button>
+              <button aria-pressed={view === "compat"} onClick={() => { setView("compat"); setSelection(null); }}>Compatibility</button>
+              <button aria-pressed={view === "bookings"} onClick={() => { setView("bookings"); setSelection(null); }}>Bookings</button>
+              {/* Explore button removed for now [user, 2026-11-30]; the Explore view code stays */}
             </div>
-            <label className="chk" title="Count free + quarantined units">
-              <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
-              Quarantine
-            </label>
           </div>
-          {/* Reset view (+ Show typical / Compatible stock) on the left, under the blood types [TEAM, 2026-11-16] */}
+          {/* Reset view right beside the View buttons (+ Show typical / Compatible stock) [user, 2026-12-07] */}
           <div className="hrow">
             {/* Explore only: own toggles beside the menu (TEAM, 2026-11-13) */}
             {view === "explore" && (
@@ -421,18 +479,55 @@ export function App({ data }: { data: DemoData }) {
                 Show typical
               </button>
             )}
-            <button className="linkbtn" onClick={reset} {...previewOn(defaultSel)} title="Show all blood types again (time window and other settings stay)">Reset view</button>
+            <button className="linkbtn" onClick={reset} title="This page back to how it starts">Reset view</button>
+            {/* Per blood type only: Compare dropdown, in the spot of Compatibility's dropdown [user, 2026-12-07] */}
+            {view === "type" && (
+              <details className="dropdown">
+                <summary>Compare: {COMPARE_LABEL[compare]}</summary>
+                <div className="menu options">
+                  {([
+                    ["none", "None", "The normal view."],
+                    ["year", "Previous year", "The same dates a year back (52 weeks, so weekdays line up)."],
+                    ["years", "Previous 3 years", "One line for each of the last 3 years; older = fainter."],                  ] as const).map(([m, label, help]) => (
+                    <button key={m} className="option" aria-pressed={compare === m}
+                      onClick={(e) => { setCompare(m); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
+                      <b>{label}</b>
+                      <span>{help}</span>
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )}
+            {/* Bookings only: Numbers / Percentage for the bars and the slot heatmaps, same spot [user, 2026-12-07] */}
+            {view === "bookings" && (
+              <details className="dropdown">
+                <summary>Show: {bookMode === "percent" ? "Percentage" : "Numbers"}</summary>
+                <div className="menu options">
+                  {([
+                    ["percent", "Percentage", "Each bar is 100 % of that period's bookings; slots as % of their places."],
+                    ["numbers", "Numbers", "Bookings and slots as counts."],
+                  ] as const).map(([m, label, help]) => (
+                    <button key={m} className="option" aria-pressed={bookMode === m}
+                      onClick={(e) => { setBookMode(m); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
+                      <b>{label}</b>
+                      <span>{help}</span>
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )}
             {/* Compatibility only: how shared stock is counted, as a dropdown next to Reset view (TEAM, 2026-11-13) */}
             {view === "compat" && (
               <details className="dropdown">
-                <summary>Compatible stock: {compatMode === "split" ? "Spread evenly" : "All compatible added"}</summary>
+                <summary>Compatible stock: {COMPAT_LABEL[compatMode]}</summary>
                 <div className="menu options">
                   {([
-                    // explanations with an example [user, 2026-11-24: the short texts were not clear]
-                    ["split", "Spread evenly",
-                      "Every unit is counted once. Blood that several groups can receive (e.g. O−, which anyone can get) is shared out between them, so the group that is worst off gets as much as possible. Answers: can all groups be covered at the same time?"],
-                    ["full", "All compatible added",
-                      "Each group gets all the stock of every type it can receive. O− is counted under all 8 groups at once, so the same units appear several times and the groups do not add up. Answers: how much could each group get if it had first pick?"],
+                    // one short line each [user, 2026-12-07: the long explanations of 2026-11-24 were too much]
+                    // "blood types", not "groups" [user, 2026-12-07]
+                    ["split", "Spread evenly", "Each unit counted once, shared between the blood types."],
+                    ["full", "All compatible added", "Every compatible unit counted for each blood type (O− for all 8)."],
+                    // test view: no compatibility, the same values as Per blood type [user, 2026-12-07]
+                    ["own", "Own type only", "No sharing, as in Per blood type."],
                   ] as const).map(([m, label, help]) => (
                     <button key={m} className="option" aria-pressed={compatMode === m}
                       onClick={(e) => { setCompatMode(m); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
@@ -446,54 +541,54 @@ export function App({ data }: { data: DemoData }) {
           </div>
         </div>
         <div className="hcol hright">
+          {/* right: Quarantine, Period [user, 2026-12-07: Period stays on the right, Quarantine on the right] */}
           <div className="hrow">
-            <span className="asof">Data up to {utcFormat("%d %b %Y")(asOf)}</span>
-          </div>
-          {/* View over Period on the right, on every page [TEAM, 2026-11-16] */}
-          <div className="group">
-            <span className="label">View</span>
-            <div className="seg">
-              <button aria-pressed={view === "type"} onClick={() => { setView("type"); setSelection(null); }}>Per blood type</button>
-              <button aria-pressed={view === "compat"} onClick={() => { setView("compat"); setSelection(null); }}>Compatibility</button>
-              <button aria-pressed={view === "bookings"} onClick={() => { setView("bookings"); setSelection(null); }}>Bookings</button>
-              {/* Explore button removed for now [user, 2026-11-30]; the Explore view code stays */}
-            </div>
-          </div>
-          {/* Explore: Day = weekday circle, Week = 52 weeks, Month = 12 months, Season = 4 seasons
-              (Season only on Explore; the other pages have no season period) */}
-          <div className="group">
-            <span className="label">Period</span>
-            <div className="seg">
-              {(["day", "week", "month"] as const).map((g) => (
-                <button key={g} aria-pressed={granularity === g}
-                  onClick={() => {
-                    if (g === granularity) return;
-                    setGranularity(g); setSelection(null); setHover(null);
-                    // Month with a short window shows 1-2 months only: widen it to the last 3 months
-                    // (data month incl.) plus the forecast; a longer window stays [user, 2026-11-30]
-                    if (g === "month") {
-                      const from = utcMonth.offset(utcMonth.floor(asOf), -2);
-                      if (range[0] > from) {
-                        const wide: TimeRange = [from < start ? start : from, range[1]];
-                        monthWiden.current = { before: range, wide };
-                        setRange(wide);
+            <label className="chk" title="Count free + quarantined units">
+              <input type="checkbox" checked={inclQuarantine} onChange={(e) => setInclQuarantine(e.target.checked)} />
+              Quarantine
+            </label>
+            {/* Explore: Day = weekday circle, Week = 52 weeks, Month = 12 months, Season = 4 seasons
+                (Season only on Explore; the other pages have no season period) */}
+            {/* no Period on the front page: it shows one day [user, 2026-12-07] */}
+            {view !== "front" && <div className="group">
+              <span className="label">Period:</span>{/* colon [user, 2026-12-07] */}
+              <div className="seg">
+                {(["day", "week", "month"] as const).map((g) => (
+                  <button key={g} aria-pressed={granularity === g}
+                    onClick={() => {
+                      if (g === granularity) return;
+                      setGranularity(g); setSelection(null); setHover(null);
+                      // Month with a short window shows 1-2 months only: widen it to the last 3 months
+                      // (data month incl.) plus the forecast; a longer window stays [user, 2026-11-30]
+                      if (g === "month") {
+                        const from = utcMonth.offset(utcMonth.floor(asOf), -2);
+                        if (range[0] > from) {
+                          const wide: TimeRange = [from < start ? start : from, range[1]];
+                          monthWiden.current = { before: range, wide };
+                          setRange(wide);
+                        }
+                      } else if (monthWiden.current) {
+                        // back from Month to Day / Week: the window it had before (normally the latest
+                        // weeks), unless the window was moved while on Month [user, 2026-11-30]
+                        const { before, wide } = monthWiden.current;
+                        if (range[0].getTime() === wide[0].getTime() && range[1].getTime() === wide[1].getTime()) setRange(before);
+                        monthWiden.current = null;
                       }
-                    } else if (monthWiden.current) {
-                      // back from Month to Day / Week: the window it had before (normally the latest
-                      // weeks), unless the window was moved while on Month [user, 2026-11-30]
-                      const { before, wide } = monthWiden.current;
-                      if (range[0].getTime() === wide[0].getTime() && range[1].getTime() === wide[1].getTime()) setRange(before);
-                      monthWiden.current = null;
-                    }
-                  }}>
-                  {g[0]!.toUpperCase() + g.slice(1)}
-                </button>
-              ))}
-            </div>
+                    }}>
+                    {g[0]!.toUpperCase() + g.slice(1)}
+                  </button>
+                ))}
+              </div>
+            </div>}
           </div>
         </div>
       </header>
 
+      {view === "front" ? (
+        <div className="layout front-layout">
+          <FrontPage rows={front.rows} date={front.date} inclQuarantine={inclQuarantine} />
+        </div>
+      ) : (
       <div className="layout">
         <aside className="side">
           {/* what the current view answers, above the overview [user, 2026-11-30; was in the header centre] */}
@@ -504,12 +599,12 @@ export function App({ data }: { data: DemoData }) {
           {view === "explore" ? (
             // Explore: the charts add up the selected types. Click = only that type (again = all types),
             // double-click = add / remove, like the other pages.
-            <RadarOverview values={radar} periodLabel={radarLabel} selected={selected} onOpen={pickExplore} onToggle={toggle} usuallyBelow={usuallyBelow}
+            <RadarOverview values={radar} periodLabel={radarLabel} selected={selected} onOpen={pickExplore} usuallyBelow={usuallyBelow}
               usualRange={usualRange} />
           ) : (
-            <RadarOverview values={radar} selected={selected} onToggle={toggle} onOpen={openReport} periodLabel={radarLabel} {...radarProps}
-              usuallyBelow={view === "compat" ? undefined : usuallyBelow}
-              usualRange={view === "compat" ? undefined : usualRange} />
+            <RadarOverview values={radar} selected={selected} onOpen={openReport} periodLabel={radarLabel} {...radarProps}
+              usuallyBelow={view === "compat" ? compatYear?.below : usuallyBelow}
+              usualRange={view === "compat" ? compatYear?.range : usualRange} />
           )}
           {/* Values (Numbers) dropdown and Future need dropdown removed [user, 2026-11-30] */}
         </aside>
@@ -525,7 +620,7 @@ export function App({ data }: { data: DemoData }) {
                 showTypical={showTypical} range={range} />
             </>
           ) : (<>
-          <div className="sticky-stack">
+          <div className="sticky-stack" ref={setStackEl}>
           <YearSlider start={start} end={end} value={range}
             onChange={(r) => { setRange(r); setSelection(null); }} onReset={() => setRange(defaultRange)} {...resetProps} />
           {/* Bookings: no stock legend (the bookings chart has its own) */}
@@ -551,6 +646,17 @@ export function App({ data }: { data: DemoData }) {
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--donations)" /></svg>donated</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--desired)" strokeDasharray="5 4" strokeWidth="1.2" /></svg>desired</span>
             <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--avg)" strokeWidth="1" /></svg>average</span>
+            {compare === "year" && (
+              <span className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--compare)" strokeWidth="1.8" /></svg>
+                stock {yearBackLabel(range, 1)}</span>
+            )}
+            {/* Previous years: one key per year back that the data reaches in this window, older = fainter */}
+            {compare === "years" && Array.from({ length: MAX_YEARS_BACK }, (_, i) => i + 1)
+              .filter((k) => utcDay.offset(range[1], -364 * k) > start)
+              .map((k) => (
+                <span key={k} className="key"><svg width="22" height="8"><line x1="0" x2="22" y1="4" y2="4" stroke="var(--compare)" strokeWidth="1.8" strokeOpacity={yearsBackOpacity(k)} /></svg>
+                  stock {yearBackLabel(range, k)}</span>
+              ))}
             {/* forecast in grey, as its own part after a gap [user, 2026-11-30] */}
             <span className="key"><svg width="22" height="12"><rect x="0.5" y="2.5" width="21" height="7" fill="var(--fc-band)" stroke="var(--fc)" strokeWidth="0.8" /></svg>stock (forecast)</span>
             <span className="key"><svg width="12" height="12"><rect width="12" height="12" rx="2" fill="var(--fc)" /></svg>used (forecast)</span>
@@ -566,8 +672,32 @@ export function App({ data }: { data: DemoData }) {
           {view === "bookings" && (<>
             <BookingsPanel history={drilled({ chart: "bookings" }) ? historyDay : history}
               demo={drilled({ chart: "bookings" }) ? bookingsDay : bookings} {...panel({ chart: "bookings" })}
-              who={selected.size === BLOOD_TYPES.length ? "all blood types" : shownTypes.join(", ")} horizonEnd={end} />
-            {data.bookingSlots && <SlotHeatmap slots={data.bookingSlots} window={range} asOf={asOf} width={chartW} />}
+              who={selected.size === BLOOD_TYPES.length ? "All blood types" /* capital A [user, 2026-12-07] */ : shownTypes.join(", ")} horizonEnd={end}
+              percent={bookMode === "percent"} />
+            {/* slot threshold: under the bookings chart, and sticky right under the time line once scrolled past
+                [user, 2026-12-07]. As in the sketch slot-heatmap-threshold.html, greyed out in Numbers; styled like
+                the time-line slider with a short sentence beside it; "bookings", not "places" */}
+            {data.bookingSlots && (
+              <div className="thr-sticky">
+                <div className="card thr-card">
+                  <div className={`thr${bookMode === "percent" ? "" : " off"}`}>
+                    <span className="thr-label">Threshold</span>
+                    <input type="range" min={0} max={30} step={1} value={slotThreshold} disabled={bookMode !== "percent"}
+                      aria-label="Threshold in bookings" style={{ "--p": `${(100 * slotThreshold) / 30}%` } as React.CSSProperties}
+                      onChange={(e) => setSlotThreshold(+e.target.value)} />
+                    <b>{slotThreshold}</b> bookings
+                    <span className="thr-sub">
+                      {/* one sentence for every value, 0 too [user, 2026-12-07] */}
+                      {bookMode !== "percent"
+                        ? "Only used in Percentage."
+                        : <>Slots with fewer than <b>{slotThreshold}</b> bookings are black, too few for a fair %.</>/* "(n = bookings)" removed with the n=X text [user, 2026-12-07] */}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+            {data.bookingSlots && <SlotHeatmap slots={data.bookingSlots} window={range} asOf={asOf} width={chartW} mode={bookMode}
+              threshold={slotThreshold} />}
           </>)}
 
           {view !== "bookings" && shownTypes.length === 0 && <div className="card">No blood types selected.</div>}
@@ -586,12 +716,13 @@ export function App({ data }: { data: DemoData }) {
                   recorded={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].recorded}
                   forecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].forecast}
                   flowForecast={(drilled({ chart: "type", bt }) ? aggDay : agg)[bt].flow}
-                  accuracy={data.types[bt].forecastAccuracy}
+                  accuracy={data.types[bt].forecastAccuracy} compare={compare}
                   {...panel({ chart: "type", bt })} />
               ))}
           </>)}
         </main>
       </div>
+      )}
     </div>
   );
 }

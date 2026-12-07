@@ -17,7 +17,7 @@ export function ExploreNumbers({ info }: { info: FocusInfo | null }) {
   return (
     <div className="card">
       <h2>Values: {info.chart} · {info.position}{info.pinned ? " (pinned)" : ""} <span className="help" tabIndex={0}
-        title={'Every week on this weekday, newest first.\n~ = includes an estimated "<5" value.'}>?</span></h2>
+        title={'Every week on this weekday, newest first.'}>?</span></h2>
       <div className="tablewrap">
         <table className="nums">
           <thead>

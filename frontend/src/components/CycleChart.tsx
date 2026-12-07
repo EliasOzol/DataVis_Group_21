@@ -197,7 +197,7 @@ export function CycleChart(p: Props) {
           <div className="tip-h">{posLabel(hover.pos)}, typical</div>
           <div className="tip-row">
             <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke="var(--typical)" strokeWidth="3" /></svg>
-            median <b>{fmt(typ.median)}{typ.est ? "~" : ""}</b>
+            median <b>{fmt(typ.median)}</b>
           </div>
           <div>usual spread {spreadOf(typ)}</div>
           <div className="muted">middle 50 % of days {fmt(typ.q1)}–{fmt(typ.q3)} · {typ.n} days</div>
@@ -216,7 +216,7 @@ export function CycleChart(p: Props) {
           {own && (
             <div className="tip-row">
               <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(own.i)} strokeWidth="3" /></svg>
-              <b>{fmt(own.d.mean)}{own.d.est ? "~" : ""}</b>
+              <b>{fmt(own.d.mean)}</b>
             </div>
           )}
           {diff && <div>vs typical: <b>{diff}</b></div>}
@@ -236,7 +236,7 @@ export function CycleChart(p: Props) {
           return (
             <div key={l.id} className="tip-row" style={hl !== null && hl !== i ? { opacity: 0.45 } : undefined}>
               <svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg>
-              {l.label}: {q ? <><b>{fmt(q.mean)}{q.est ? "~" : ""}</b> <span className="muted">({q.n} d)</span>
+              {l.label}: {q ? <><b>{fmt(q.mean)}</b> <span className="muted">({q.n} d)</span>
                 {hl === i && vsTypical(q.mean, hover.pos) && <span> · vs typical <b>{vsTypical(q.mean, hover.pos)}</b></span>}</>
                 : <span className="muted">no data</span>}
             </div>
@@ -261,7 +261,7 @@ export function CycleChart(p: Props) {
       rowHead: many ? "Week" : "Year",
       valueHead: many ? "Value that day" : p.level ? "Average level" : "Average per day",
       rows: at(focus).map(({ line: l, i, d }) => ({
-        key: l.id, label: l.label, color: colorOf(i), value: `${fmt(d.mean)}${d.est ? " ~" : ""}`, vs: vsTypical(d.mean, focus),
+        key: l.id, label: l.label, color: colorOf(i), value: `${fmt(d.mean)}`, vs: vsTypical(d.mean, focus),
       })),
       typical: typ ? { median: fmt(typ.median), spread: spreadOf(typ), middle: `${fmt(typ.q1)}–${fmt(typ.q3)}`, n: typ.n } : null,
     });
@@ -450,7 +450,7 @@ export function CycleChart(p: Props) {
                 <tr key={l.id} style={hl === i ? { fontWeight: 700 } : undefined}>
                   <td>{l.label}</td>
                   <td><svg width="14" height="8"><line x1="0" x2="14" y1="4" y2="4" stroke={colorOf(i)} strokeWidth="2.5" /></svg></td>
-                  <td>{fmt(d.mean)}{d.est ? " ~" : ""}</td>
+                  <td>{fmt(d.mean)}</td>
                   {typ && <td>{vsTypical(d.mean, focus)}</td>}
                   {!many && <td>{d.n}</td>}
                 </tr>

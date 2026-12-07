@@ -11,7 +11,7 @@
  * is not read as fact. Stock ahead = only the grey range, no middle line (sketch D); used / donated ahead =
  * grey bars, darker = used, lighter = donated (sketch B). The forecast pop-up has no accuracy info box.
  */
-import { area, line, max, scaleLinear, utcDay } from "d3";
+import { area, line, max, scaleLinear, utcDay, utcFormat, utcMonth } from "d3";
 import { groupedBars, inRange, periodEnd, periodStart } from "../data";
 import type { BloodType, FlowForecastPeriod, ForecastAccuracy, ForecastPeriod, Granularity, TimeRange, TypePeriod } from "../types";
 import { MARGIN, TimePanel } from "./TimePanel";
@@ -42,7 +42,30 @@ interface Props extends ZoomProps {
   brush: TimeRange | null;
   onHover: (d: Date | null) => void;
   onBrush: (r: TimeRange | null) => void;
+  /** Compare overlay on the stock chart [user, 2026-12-07]: the stock of earlier dates drawn on the same time axis */
+  compare?: CompareMode;
 }
+
+/**
+ * "year": the same dates a year back, 52 weeks (364 days) so weekdays line up (12 months at Month).
+ * "none" = the normal view. ("Previous period" was removed [user, 2026-12-07].)
+ */
+export type CompareMode = "none" | "year" | "years";
+export const COMPARE_LABEL: Record<CompareMode, string> = {
+  none: "None", year: "Previous year", years: "Previous 3 years",
+};
+/** "years" [user, 2026-12-07]: one line for each of the last 3 years (a fixed number, so it stays the same
+ *  as more years of data come in; was "Previous years" = all years); a year without data is left out; older = fainter */
+export const MAX_YEARS_BACK = 3;
+export const yearsBackOpacity = (k: number) => [0.95, 0.6, 0.35][k - 1] ?? 0.3;
+/** the actual year of the window k years back, e.g. "2024"; "2024–25" when that stretch crosses New Year
+ *  [user, 2026-12-07: years, not "2 years ago"] */
+export function yearBackLabel(window: TimeRange, k: number): string {
+  const a = utcDay.offset(window[0], -364 * k).getUTCFullYear();
+  const b = utcDay.offset(window[1], -364 * k - 1).getUTCFullYear();
+  return a === b ? `${a}` : `${a}–${String(b).slice(2)}`;
+}
+const COMPARE_FMT = { day: utcFormat("%a %d %b %Y"), week: utcFormat("week of %d %b %Y"), month: utcFormat("%B %Y") };
 
 /**
  * Split layout (sketch A3), in plot coordinates (0 = top of the TimePanel's inner area; the
@@ -102,7 +125,31 @@ export function TypeRow(p: Props) {
   const recV = (r: TypePeriod, k: "usage" | "donations") => r[k];
   const fcV = (f: FlowForecastPeriod, k: "usage" | "donations") => f[k];
 
-  const stockMax = max([p.desired, p.average ?? 0, ...rec.map((r) => r.stock ?? 0), ...fc.map((f) => f.hi)]) ?? 1;
+  /** Compare overlay: for every period on the time axis (recorded and forecast part), the recorded stock
+   *  of the period `back(s)` [user, 2026-12-07] */
+  const cmp = p.compare ?? "none";
+  const g = p.granularity;
+  /** k = how many years back */
+  const back = (s: Date, k: number): Date => (g === "month" ? utcMonth.offset(s, -12 * k) : utcDay.offset(s, -364 * k));
+  type CmpPt = { s: Date; src: Date; v: number | null };
+  /** one series per k; "years" keeps only the years back that have data in this window */
+  const cmpSeries = (() => {
+    if (cmp === "none") return [];
+    const byStart = new Map(p.recorded.map((r) => [r.start.getTime(), r]));
+    const ks = cmp === "years" ? Array.from({ length: MAX_YEARS_BACK }, (_, i) => i + 1) : [1];
+    return ks.map((k) => {
+      const pts: CmpPt[] = [];
+      for (let s = periodStart(p.window[0], g); s < p.window[1]; s = periodEnd(s, g)) {
+        const src = back(s, k);
+        pts.push({ s, src, v: byStart.get(src.getTime())?.stock ?? null });
+      }
+      return { k, pts };
+    }).filter((ser) => ser.pts.some((c) => c.v !== null));
+  })();
+  const cmpName = (k: number) => yearBackLabel(p.window, k);
+
+  const stockMax = max([p.desired, p.average ?? 0, ...rec.map((r) => r.stock ?? 0), ...fc.map((f) => f.hi),
+    ...cmpSeries.flatMap((ser) => ser.pts.map((c) => c.v ?? 0))]) ?? 1;
   const pct = (v: number) => `${Math.round((100 * v) / p.desired)} %`;
 
   /** numbers at the pointer (4.6.6 / 4.6.11); forecast only as a range (V4), in grey, without the
@@ -115,9 +162,23 @@ export function TypeRow(p: Props) {
     if (!r && !f && !fl) return null;
     return (
       <dl>
-        {r && r.stock !== null && <><dt>Stock</dt><dd>{r.stock}{r.stockEst ? " ~" : ""} · {pct(r.stock)}</dd></>}
-        {r && <><dt><Swatch c="var(--usage)" />Used</dt><dd>{r.usage}{r.usageEst ? " ~" : ""}</dd></>}
-        {r && <><dt><Swatch c="var(--donations)" />Donated</dt><dd>{r.donations}{r.donationsEst ? " ~" : ""}</dd></>}
+        {r && r.stock !== null && <><dt>Stock</dt><dd>{r.stock} · {pct(r.stock)}</dd></>}
+        {cmpSeries.map(({ k, pts }) => {
+          const c = pts.find((x) => x.s.getTime() === t);
+          if (!c) return null;
+          const diff = c.v !== null && r?.stock != null ? r.stock - c.v : null;
+          return (
+            <span key={k} style={{ display: "contents" }}>
+              <dt><svg width="9" height="9" style={{ marginRight: 4, verticalAlign: "-1px" }} aria-hidden="true">
+                <rect width="9" height="9" rx="2" fill="var(--compare)" fillOpacity={cmp === "years" ? yearsBackOpacity(k) : 0.95} /></svg>
+                {cmpName(k)}</dt>
+              <dd>{c.v === null ? "no data" : `${c.v}${diff !== null ? ` (${diff > 0 ? "+" : ""}${diff})` : ""}`}
+                <span className="muted"> · {COMPARE_FMT[g](c.src)}</span></dd>
+            </span>
+          );
+        })}
+        {r && <><dt><Swatch c="var(--usage)" />Used</dt><dd>{r.usage}</dd></>}
+        {r && <><dt><Swatch c="var(--donations)" />Donated</dt><dd>{r.donations}</dd></>}
         {r && perDay && recDays(r.start) < fullDays(r.start) && <><dt className="muted">Days</dt><dd className="muted">{recDays(r.start)} of {fullDays(r.start)}</dd></>}
         {f && <><dt className="muted"><i>Stock probably</i></dt><dd className="muted"><i>{Math.round(f.lo)}–{Math.round(f.hi)}</i></dd></>}
         {fl && <><dt className="muted"><i><Swatch c="var(--fc)" />Used (forecast{r ? ", rest" : ""})</i></dt><dd className="muted"><i>{Math.round(fl.usageLo)}–{Math.round(fl.usageHi)}</i></dd></>}
@@ -137,19 +198,19 @@ export function TypeRow(p: Props) {
     if (!inR.length && !fR.length && !flR.length) return null;
     const fsum = (k: keyof Omit<FlowForecastPeriod, "start">) => Math.round(flR.reduce((s, x) => s + x[k], 0));
     const sum = (k: "usage" | "donations") => inR.reduce((s, x) => s + x[k], 0);
-    const est = inR.some((x) => x.estimated) ? " ~" : "";
     const fEnd = fR.at(-1);
     const fLow = fR.reduce<ForecastPeriod | undefined>((m, x) => (!m || x.mid < m.mid ? x : m), undefined);
     const fBelow = fR.filter((x) => x.mid < p.desired).length;
     return (
       <dl>
         {st.length > 0 && <><dt>Stock</dt><dd>{st[0]} → {st.at(-1)}</dd></>}
-        {st.length > 0 && <><dt>Low · high</dt><dd>{Math.min(...st)} · {Math.max(...st)}</dd></>}
-        {st.length > 0 && <><dt>Average</dt><dd>{Math.round(st.reduce((a, b) => a + b, 0) / st.length)} · {pct(st.reduce((a, b) => a + b, 0) / st.length)}</dd></>}
+        {st.length > 0 && <><dt>Low · High</dt><dd>{Math.min(...st)} · {Math.max(...st)}</dd></>}
+        {/* "Average (%)": units, then % of desired in brackets [user, 2026-12-07; was "Average  233 · 77 %"] */}
+        {st.length > 0 && <><dt>Average (%)</dt><dd>{Math.round(st.reduce((a, b) => a + b, 0) / st.length)} ({pct(st.reduce((a, b) => a + b, 0) / st.length)})</dd></>}
         {inR.length > 0 && <>
-          <dt><Swatch c="var(--usage)" />Used</dt><dd>{sum("usage")}{est}</dd>
-          <dt><Swatch c="var(--donations)" />Donated</dt><dd>{sum("donations")}{est}</dd>
-          <dt>Net</dt><dd>{sum("donations") - sum("usage") > 0 ? "+" : ""}{sum("donations") - sum("usage")}</dd>
+          <dt><Swatch c="var(--usage)" />Used</dt><dd>{sum("usage")}</dd>
+          <dt><Swatch c="var(--donations)" />Donated</dt><dd>{sum("donations")}</dd>
+          <dt>Difference</dt>{/* was "Net" [user, 2026-12-07] */}<dd>{sum("donations") - sum("usage") > 0 ? "+" : ""}{sum("donations") - sum("usage")}</dd>
         </>}
         {/* forecast only as ranges, in italics like the pop-up (V4) */}
         {fEnd && <><dt><i>Forecast at end</i></dt><dd><i>{Math.round(fEnd.lo)}–{Math.round(fEnd.hi)}</i></dd></>}
@@ -165,10 +226,11 @@ export function TypeRow(p: Props) {
   const flowMax = max([...rec.flatMap((r) => [recV(r, "usage"), recV(r, "donations")]), ...ff.flatMap((f) => [fcV(f, "usage"), fcV(f, "donations")])]) ?? 1;
   const unit = p.granularity === "day" ? "day" : p.granularity === "week" ? "week" : "month";
 
-  let readout = `Stock ${lastAll?.stock ?? "–"} · desired ${p.desired}`;
-  if (hoverFc && !hoverRec) readout = `Forecast: stock probably ${Math.round(hoverFc.lo)}–${Math.round(hoverFc.hi)} · desired ${p.desired}`;
+  // each item after "·" starts with a capital: "Desired", "Used", "Donated" [user, 2026-12-07]
+  let readout = `Stock ${lastAll?.stock ?? "–"} · Desired ${p.desired}`;
+  if (hoverFc && !hoverRec) readout = `Forecast: stock probably ${Math.round(hoverFc.lo)}–${Math.round(hoverFc.hi)} · Desired ${p.desired}`;
   else if (hoverRec)
-    readout = `Stock ${hoverRec.stock ?? "–"}${hoverRec.stockEst ? "~" : ""} · used ${hoverRec.usage}${hoverRec.usageEst ? "~" : ""} · donated ${hoverRec.donations}${hoverRec.donationsEst ? "~" : ""}`;
+    readout = `Stock ${hoverRec.stock ?? "–"} · Used ${hoverRec.usage} · Donated ${hoverRec.donations}`;
 
   return (
     <div className={`card report${p.flash ? " flash" : ""}`} id={p.id}>
@@ -285,8 +347,8 @@ export function TypeRow(p: Props) {
                   <rect x={pSplit[1]} y={t} width={pEnd - pSplit[1]} height={b - t} rx={8} fill="var(--panel)" />
                 </g>
               ) : <rect key={t} x={px} y={t} width={pw} height={b - t} rx={8} fill="var(--panel)" />)}
-              <text x={titleX} y={SPLIT.sTitle} style={titleStyle}>Stock (units){cut ? " · recorded" : ""}</text>
-              <text x={titleX} y={SPLIT.bTitle} style={titleStyle}>Used · donated (units per {unit}){cut ? " · recorded" : ""}</text>
+              <text x={titleX} y={SPLIT.sTitle} style={titleStyle}>Stock (units)</text>{/* no "· recorded" [user, 2026-12-07] */}
+              <text x={titleX} y={SPLIT.bTitle} style={titleStyle}>Used · Donated (units per {unit})</text>{/* capital D [user, 2026-12-07] */}
               {cut && x1 - cut[1] > 50 && <>
                 <text x={cut[1] + 8} y={SPLIT.sTitle} style={{ ...titleStyle, fill: "var(--muted)" }}>Forecast</text>
                 <text x={cut[1] + 8} y={SPLIT.bTitle} style={{ ...titleStyle, fill: "var(--muted)" }}>Forecast</text>
@@ -305,6 +367,20 @@ export function TypeRow(p: Props) {
                   <line x1={0} x2={cut ? cut[0] : x1} y1={y(p.average)} y2={y(p.average)} stroke="var(--avg)" strokeWidth={1} />
                 </>
               )}
+              {/* Compare overlay: earlier stock as a solid purple line (dashes are kept for "desired", V5),
+                  under the white gap so it breaks there like the rest [user, 2026-12-07] */}
+              {cmpSeries.length > 0 && (() => {
+                const cx = (c: CmpPt) => {
+                  const span = c.s < cutAt ? recSpan(c.s) : fcSpan(c.s);
+                  return (span[0] + span[1]) / 2;
+                };
+                const gen = line<CmpPt>().defined((c) => c.v !== null).x(cx).y((c) => y(c.v ?? 0));
+                // oldest first, so the most recent year is drawn on top
+                return [...cmpSeries].reverse().map(({ k, pts }) => (
+                  <path key={k} d={gen(pts) ?? ""} fill="none" stroke="var(--compare)" strokeWidth={1.8}
+                    strokeOpacity={cmp === "years" ? yearsBackOpacity(k) : 0.95} />
+                ));
+              })()}
               {/* white gap between the two panels: plain card over the gridlines and lines running through it */}
               {pSplit && <rect x={pSplit[0]} width={pSplit[1] - pSplit[0]} y={SPLIT.p1Top - 1} height={h + 28 - SPLIT.p1Top} fill="var(--surface)" />}
               {/* forecast stock: only the grey range where it will probably be, no middle line (sketch D) */}

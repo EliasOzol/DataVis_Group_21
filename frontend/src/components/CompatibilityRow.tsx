@@ -82,7 +82,7 @@ export function CompatibilityRow(p: Props) {
     if (!r && f) return (
       <dl>
         <dt><i>Forecast</i></dt><dd><i>{Math.round(f.lo)}–{Math.round(f.hi)}</i></dd>
-        <dt>Desired {p.recipient}</dt><dd>{p.desired}</dd>
+        <dt>Desired</dt><dd>{p.desired}</dd>
       </dl>
     );
     if (!r) return null;
@@ -93,8 +93,8 @@ export function CompatibilityRow(p: Props) {
             <dt><Swatch c={btColor(l.bt)} hatch={TEXTURED.has(l.bt) ? "texture" : undefined} />{l.bt}</dt><dd>{Math.round(l.v)}</dd>
           </span>
         ))}
-        <dt><b>Total</b></dt><dd><b>{Math.round(total(r))}{r.est ? " ~" : ""}</b> · {pct(total(r))}</dd>
-        <dt>Desired {p.recipient}</dt><dd>{p.desired}</dd>
+        <dt><b>Total</b></dt><dd><b>{Math.round(total(r))}</b> · {pct(total(r))}</dd>
+        <dt>Desired</dt><dd>{p.desired}</dd>
       </dl>
     );
   };
@@ -113,19 +113,20 @@ export function CompatibilityRow(p: Props) {
       <dl>
         {t.length > 0 && <>
           <dt>Total</dt><dd>{Math.round(t[0]!)} → {Math.round(t.at(-1)!)}</dd>
-          <dt>Low · high</dt><dd>{Math.round(Math.min(...t))} · {Math.round(Math.max(...t))}</dd>
-          <dt>Average</dt><dd>{Math.round(avg)} · {pct(avg)}</dd>
+          <dt>Low · High</dt><dd>{Math.round(Math.min(...t))} · {Math.round(Math.max(...t))}</dd>
+          {/* same as Per blood type [user, 2026-12-07] */}
+          <dt>Average (%)</dt><dd>{Math.round(avg)} ({pct(avg)})</dd>
         </>}
         {/* forecast only as ranges, in italics like the pop-up (V4) */}
         {fEnd && <><dt><i>Forecast at end</i></dt><dd><i>{Math.round(fEnd.lo)}–{Math.round(fEnd.hi)}</i></dd></>}
         {fLow && fR.length > 1 && <><dt><i>Forecast lowest</i></dt><dd><i>{Math.round(fLow.lo)}–{Math.round(fLow.hi)}</i></dd></>}
         {fR.length > 0 && <><dt><i>Below desired</i></dt><dd><i>{fBelow} of {fR.length}</i></dd></>}
-        <dt>Desired {p.recipient}</dt><dd>{p.desired}</dd>
+        <dt>Desired</dt><dd>{p.desired}</dd>
       </dl>
     );
   };
   const readout = shown
-    ? `Total ${Math.round(total(shown))}${shown.est ? "~" : ""} · ${pct(total(shown))}`
+    ? `Total ${Math.round(total(shown))} · ${pct(total(shown))}`
     : "no data";
 
   return (
@@ -205,7 +206,10 @@ export function CompatibilityRow(p: Props) {
                   <rect x={pSplit[1]} y={pTop} width={pR - pSplit[1]} height={pBot - pTop} rx={8} fill="var(--panel)" />
                 </>
               ) : <rect x={pL} y={pTop} width={pR - pL} height={pBot - pTop} rx={8} fill="var(--panel)" />}
-              <text x={pL + 12} y={12} style={titleStyle}>Stock that could cover {p.recipient}{cut ? " · recorded" : ""}</text>
+              <text x={pL + 12} y={12} style={titleStyle}>
+                {/* just "Stock" on every chart [user, 2026-12-07; was "Stock that could cover X"] */}
+                Stock
+              </text>{/* no "· recorded" [user, 2026-12-07] */}
               {cut && x1 - cut[1] > 50 && <text x={cut[1] + 8} y={12} style={{ ...titleStyle, fill: "var(--muted)" }}>Forecast</text>}
               <YAxis y={y} width={x1} label="Stock" />
               {layers.map((bt, i) => {
@@ -235,7 +239,7 @@ export function CompatibilityRow(p: Props) {
                   <text x={4} y={ly.avg} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round">average {Math.round(average)}</text>
                 </>
               )}
-              <text x={4} y={ly.des} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round" style={{ fill: "var(--ink-2)" }}>desired {p.recipient} {p.desired}</text>
+              <text x={4} y={ly.des} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round" style={{ fill: "var(--ink-2)" }}>desired {p.desired}</text>{/* no type name, as on Per blood type [user, 2026-12-07] */}
               {/* white gap between the two panels: plain card over the gridlines and lines running through it */}
               {pSplit && <rect x={pSplit[0]} width={pSplit[1] - pSplit[0]} y={pTop - 1} height={pBot - pTop + 2} fill="var(--surface)" />}
               {/* forecast (sketch C): the same stacked layers, pale in the donor colours, each with a dotted
@@ -257,11 +261,12 @@ export function CompatibilityRow(p: Props) {
               )}
               {labels.map((l) => (
                 <g key={`lab-${l.bt}`}>
-                  <line x1={lastX} x2={x1 + 4} y1={y(((lastRow?.cum[l.i] ?? 0) * 2 - (lastRow?.v[l.i] ?? 0)) / 2)} y2={l.y}
+                  {/* 4 px tighter, so "AB+" still fits the narrower right margin (48) [user, 2026-12-07] */}
+                  <line x1={lastX} x2={x1 + 2} y1={y(((lastRow?.cum[l.i] ?? 0) * 2 - (lastRow?.v[l.i] ?? 0)) / 2)} y2={l.y}
                     stroke="var(--axis)" />
-                  <rect x={x1 + 6} y={l.y - 4} width={8} height={8} rx={2} fill={btColor(l.bt)} />
-                  {TEXTURED.has(l.bt) && <rect x={x1 + 6} y={l.y - 4} width={8} height={8} rx={2} fill="url(#texture)" />}
-                  <text x={x1 + 17} y={l.y + 4} style={{ fill: "var(--ink)" }}>{l.bt}</text>
+                  <rect x={x1 + 3} y={l.y - 4} width={8} height={8} rx={2} fill={btColor(l.bt)} />
+                  {TEXTURED.has(l.bt) && <rect x={x1 + 3} y={l.y - 4} width={8} height={8} rx={2} fill="url(#texture)" />}
+                  <text x={x1 + 13} y={l.y + 4} style={{ fill: "var(--ink)" }}>{l.bt}</text>
                 </g>
               ))}
             </>

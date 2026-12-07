@@ -53,9 +53,9 @@ export function SelectionNumbers(p: Props) {
               {rec.map((r) => (
                 <tr key={r.start.getTime()} style={hoverStyle(r.start)}>
                   <td>{f(r.start)}</td>
-                  <td>{r.stock === null ? "–" : `${r.stock}${r.stockEst ? " ~" : ""}`}</td>
+                  <td>{r.stock === null ? "–" : `${r.stock}`}</td>
                   <td>{r.stock === null ? "–" : pctOf(r.stock, a.desired)}</td>
-                  <td>{r.usage}{r.usageEst ? " ~" : ""}</td><td>{r.donations}{r.donationsEst ? " ~" : ""}</td>
+                  <td>{r.usage}</td><td>{r.donations}</td>
                 </tr>
               ))}
               {fc.map((r) => (
@@ -76,7 +76,8 @@ export function SelectionNumbers(p: Props) {
     title = `${sel.bt} can receive · ${p.rangeLabel}`;
     body = (
       <>
-        <p className="sub">{p.compatMode === "split" ? "Spread evenly (modelled, each unit once)" : "All compatible added (double counted)"}</p>
+        <p className="sub">{p.compatMode === "split" ? "Spread evenly (modelled, each unit once)"
+          : p.compatMode === "own" ? "Own type only (no sharing)" : "All compatible added (double counted)"}</p>
         <div className="tablewrap">
           <table className="nums">
             <thead><tr><th>Period</th><th>Covered</th><th>% desired</th><th>Own type</th><th>From others</th></tr></thead>
@@ -86,7 +87,7 @@ export function SelectionNumbers(p: Props) {
                 const own = c.alloc[sel.bt][sel.bt] ?? 0;
                 return (
                   <tr key={c.start.getTime()} style={hoverStyle(c.start)}>
-                    <td>{f(c.start)}</td><td>{Math.round(t)}{c.estimated ? " ~" : ""}</td><td>{pctOf(t, desired)}</td>
+                    <td>{f(c.start)}</td><td>{Math.round(t)}</td><td>{pctOf(t, desired)}</td>
                     <td>{Math.round(own)}</td><td>{Math.round(t - own)}</td>
                   </tr>
                 );
@@ -108,7 +109,7 @@ export function SelectionNumbers(p: Props) {
             <tbody>
               {hist.map((b) => (
                 <tr key={b.start.getTime()} style={hoverStyle(b.start)}>
-                  <td>{f(b.start)}</td><td>{b.booked}</td><td>{b.cancelled}{b.estimated ? " ~" : ""}</td>
+                  <td>{f(b.start)}</td><td>{b.booked}</td><td>{b.cancelled}</td>
                   <td>{(() => { const s = cancelShare(b.cancelled, b.booked); return s === null ? "–" : `${Math.round(s)} %`; })()}</td>
                 </tr>
               ))}
@@ -128,7 +129,7 @@ export function SelectionNumbers(p: Props) {
   return (
     <div className="card">
       <h2>Value range: {title} <span className="help" tabIndex={0}
-        title={'Selected on that chart only. Use "← Back" on the chart to go back.\nItalic = forecast. ~ = includes an estimated "<5" value.'}>?</span></h2>
+        title={'Selected on that chart only. Use "← Back" on the chart to go back.\nItalic = forecast.'}>?</span></h2>
       {body}
     </div>
   );

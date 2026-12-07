@@ -31,7 +31,9 @@ export function YAxis({ y, ticks = 4, width, side = "left", grid = true, label }
     <>
       <g ref={ref} transform={side === "right" ? `translate(${width},0)` : undefined} />
       {label && side === "left" && (
-        <text transform={`translate(-34,${(y0 + y1) / 2}) rotate(-90)`} textAnchor="middle"
+        // baseline 24 px from the chart's left edge (MARGIN.left 82 - 58), ~10 px clear of the grey
+        // panel edge [user, 2026-12-07; was 14 px, touching it]
+        <text transform={`translate(-58,${(y0 + y1) / 2}) rotate(-90)`} textAnchor="middle"
           style={{ fill: "var(--ink-2)" }}>{label}</text>
       )}
     </>
