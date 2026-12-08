@@ -225,13 +225,14 @@ export function SlotHeatmap({ slots, window, asOf, width, mode, threshold = 0 }:
           a note only when the window has no slot data, so the page is not just empty */}
       {nDays === 0 && <div className="card sub">No time-slot data in this time window (the file starts on 2 Jan 2026).</div>}
       {nDays > 0 && (mode === "numbers" ? (
+        // same order as Percentage: booked, not booked, cancelled [user, 2026-12-08; cancelled was second]
         <>
           <CountHeatmap agg={agg} width={width} k="booked" color="var(--booked)" norm={norm}
             title="Donors booked" word="donors booked" />
-          <CountHeatmap agg={agg} width={width} k="cancelled" color="var(--cancel-slot)" norm={norm}
-            title="Cancellations" word="cancellations" />
           <CountHeatmap agg={agg} width={width} k="free" color="var(--free-place)" norm={norm}
             title="Places left free" word="slots not booked" />
+          <CountHeatmap agg={agg} width={width} k="cancelled" color="var(--cancel-slot)" norm={norm}
+            title="Cancellations" word="cancellations" />
         </>
       ) : (
         // Percentage: booked, free and cancelled as shares of the same places, adding up to 100 % [user, 2026-12-07]
